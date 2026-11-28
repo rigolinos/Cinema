@@ -33,22 +33,29 @@ export default function LandingPage() {
       <div id="topo">
         <Palco
           linkHome={false}
-          className="min-h-[92dvh] py-16"
+          className="min-h-[92dvh] pb-16 pt-20 sm:pt-24"
           action={
-            <Link href="/login" className="inline-flex min-h-11 items-center pl-3 text-sm font-semibold underline">
+            <Link href="/login" className="inline-flex min-h-11 items-center rounded-full border-[1.5px] border-foreground px-5 text-sm font-semibold">
               Entrar
             </Link>
           }
-          headline={<h1 className="mt-2 text-[1.375rem] font-bold leading-tight tracking-[-0.01em] sm:text-3xl">Da ideia ao vídeo gravado.</h1>}
-        >
-          <p className="mt-2 max-w-md leading-snug text-muted-foreground">Ideia, roteiro e planos do seu vídeo curto, prontos no celular.</p>
-          <div className="mt-6 flex max-w-md flex-col gap-3">
-            <Link href="/register" className="flex min-h-13 items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">
-              Começar de graça
-            </Link>
-            <p className="label-set text-center text-muted-foreground">Sem baixar nada · No celular</p>
-          </div>
-        </Palco>
+          headline={
+            // No celular, um embaixo do outro; no computador, a frase embaixo do começo da marca e o botão
+            // embaixo do fim, alinhado ao "i": ocupa a largura toda, como a marca.
+            <div className="mt-2 flex flex-col gap-6 sm:mt-4 sm:flex-row sm:items-end sm:justify-between sm:gap-10">
+              <div className="flex flex-col">
+                <h1 className="text-[1.375rem] font-bold leading-tight tracking-[-0.01em] sm:text-3xl">Da ideia ao vídeo gravado.</h1>
+                <p className="mt-2 max-w-md leading-snug text-muted-foreground">Ideia, roteiro e planos do seu vídeo curto, prontos no celular.</p>
+              </div>
+              <div className="flex shrink-0 flex-col gap-3 sm:items-end">
+                <Link href="/register" className="flex min-h-13 items-center justify-center rounded-full bg-primary px-10 font-bold text-primary-foreground">
+                  Começar de graça
+                </Link>
+                <p className="label-set text-center text-muted-foreground sm:text-right">Sem baixar nada · No celular</p>
+              </div>
+            </div>
+          }
+        />
       </div>
 
       <main className="palco-coluna flex flex-col gap-12 py-12">
@@ -56,7 +63,7 @@ export default function LandingPage() {
           <h2 id="dor" className="font-display max-w-3xl text-[2.0625rem] sm:text-5xl">
             Você não trava na edição. Você trava antes de gravar.
           </h2>
-          <ol>
+          <ol className="max-w-3xl">
             {questions.map((q, i) => (
               <li key={q} className="flex gap-3 border-t border-input py-3 leading-snug last:border-b">
                 <span className="label-set pt-0.5 text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
@@ -86,7 +93,7 @@ export default function LandingPage() {
           <h2 id="duvidas" className="label-set text-muted-foreground">
             Dúvidas
           </h2>
-          <div>
+          <div className="max-w-3xl">
             {questionsAndAnswers.map(({ q, a }) => (
               <details key={q} className="group border-t border-input last:border-b">
                 <summary className="flex min-h-13 cursor-pointer list-none items-center justify-between gap-3 py-2 font-semibold [&::-webkit-details-marker]:hidden">
@@ -106,7 +113,7 @@ export default function LandingPage() {
           <span className="set-look size-16 rounded-full bg-rec" />
         </span>
         <h2 className="font-display text-center text-[2.75rem] sm:text-6xl">Bora gravar.</h2>
-        <Link href="/register" className="flex min-h-13 w-full max-w-md items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">
+        <Link href="/register" className="flex min-h-13 w-full max-w-md items-center justify-center rounded-full bg-primary px-10 font-bold text-primary-foreground sm:w-auto">
           Começar de graça
         </Link>
 
