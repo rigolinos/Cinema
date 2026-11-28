@@ -253,8 +253,9 @@
 /* Palco da entrada: o topo escuro, com a marca gigante. A coluna tem a largura da marca, e tudo o que
    a acompanha se alinha às mesmas bordas. Em tela baixa, a altura limita (a marca mede 3,27 por 1). */
 .palco-coluna {
-  width: calc(100% - 1.25rem);
-  width: min(100% - 1.25rem, 118dvh);
+  /* 16px de cada lado no celular, para o texto não encostar na borda. */
+  width: calc(100% - 2rem);
+  width: min(100% - 2rem, 118dvh);
   margin-inline: auto;
 }
 .palco {
