@@ -6,7 +6,7 @@ export const COMPANY = {
   cnpj: "67.241.293/0001-70",
   owner: "Rodrigo Rigo",
   email: "rootcode@gmail.com",
-  site: "https://cinema-theta-silk.vercel.app",
+  site: "https://www.gravaai.app.br",
   instagram: "https://www.instagram.com/gravaai.br/",
   instagramHandle: "@gravaai.br",
 };
