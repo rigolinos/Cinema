@@ -674,7 +674,8 @@ ok((await one('SELECT video_id FROM public.saved_ideas WHERE id = $1', [salva]))
   const minha = r.rows?.[0];
   ok(!r.err && minha?.source_id, 'a pessoa guarda a própria ideia, sem vir de outra lista' + (r.err ? ': ' + r.err : ''));
   r = await as('authenticated', A, 'SELECT public.start_video_from_saved($1, $2, $3, $4, $5) AS id', [minha?.id, 'divertir', ['reels'], 30, ['sozinho']]);
-  const vm = await one('SELECT start_door, brief, stage FROM public.videos WHERE id = $1', [r.rows?.[0]?.id]);
+  const vidMinha = r.rows?.[0]?.id;
+  const vm = await one('SELECT start_door, brief, stage FROM public.videos WHERE id = $1', [vidMinha]);
   ok(vm?.start_door === 'ideia' && vm.brief === texto && vm.stage === 'roteiro', 'a ideia dela vira vídeo como "Já tenho a ideia", com o texto dela');
   r = await as('authenticated', A, `INSERT INTO public.saved_ideas (source, title, hook) VALUES ('outra', 'x', 'x')`);
   ok(r.err, 'origem desconhecida é recusada');
@@ -685,6 +686,44 @@ ok((await one('SELECT video_id FROM public.saved_ideas WHERE id = $1', [salva]))
   ok(r.err || r.rows.length === 0, 'ninguém edita a ideia de outra pessoa');
   r = await as('authenticated', A, `UPDATE public.saved_ideas SET source = 'video' WHERE id = $1 RETURNING id`, [minha?.id]);
   ok(r.err, 'a origem da ideia não muda à mão');
+
+  // Pastas: a pessoa dá o nome; uma ideia ou um vídeo pode estar em mais de uma; apagar a pasta não apaga nada.
+  console.log('Pastas:');
+  r = await as('authenticated', A, `INSERT INTO public.folders (name) VALUES ('Gravar em dezembro') RETURNING id, owner_id`);
+  const pasta1 = r.rows?.[0]?.id;
+  ok(pasta1 && r.rows[0].owner_id === A, 'a pessoa cria uma pasta com o nome que quiser' + (r.err ? ': ' + r.err : ''));
+  const pasta2 = (await as('authenticated', A, `INSERT INTO public.folders (name) VALUES ('Publis') RETURNING id`)).rows?.[0]?.id;
+  r = await as('authenticated', A, `INSERT INTO public.folders (name) VALUES ('Publis')`);
+  ok(r.err, 'não repete o nome de uma pasta');
+  r = await as('authenticated', A, `INSERT INTO public.folders (name) VALUES ('   ')`);
+  ok(r.err, 'pasta sem nome é recusada');
+  r = await as('authenticated', A, `INSERT INTO public.folder_items (folder_id, saved_idea_id) VALUES ($1, $3), ($2, $3) RETURNING id`, [pasta1, pasta2, minha?.id]);
+  ok(r.rows?.length === 2, 'a mesma ideia fica em duas pastas' + (r.err ? ': ' + r.err : ''));
+  r = await as('authenticated', A, `INSERT INTO public.folder_items (folder_id, video_id) VALUES ($1, $2) RETURNING id`, [pasta1, vidMinha]);
+  ok(r.rows?.length === 1, 'um vídeo também vai para a pasta' + (r.err ? ': ' + r.err : ''));
+  r = await as('authenticated', A, `INSERT INTO public.folder_items (folder_id, saved_idea_id, video_id) VALUES ($1, $2, $3)`, [pasta2, minha?.id, vidMinha]);
+  ok(r.err, 'cada item da pasta é uma ideia ou um vídeo, nunca os dois');
+  r = await as('authenticated', A, `INSERT INTO public.folder_items (folder_id, video_id) VALUES ($1, $2)`, [pasta2, vidB]);
+  ok(r.err, 'ninguém põe na pasta o vídeo de outra pessoa');
+  r = await as('authenticated', B, `INSERT INTO public.folder_items (folder_id, video_id) VALUES ($1, $2)`, [pasta1, vidB]);
+  ok(r.err, 'ninguém põe nada na pasta de outra pessoa');
+  r = await as('authenticated', B, 'SELECT id FROM public.folders UNION ALL SELECT id FROM public.folder_items');
+  ok(!r.err && r.rows.length === 0, 'ninguém vê as pastas de outra pessoa');
+  r = await as('authenticated', B, `UPDATE public.folders SET name = 'x' WHERE id = $1 RETURNING id`, [pasta1]);
+  ok(r.err || r.rows.length === 0, 'ninguém renomeia a pasta de outra pessoa');
+  r = await as('authenticated', A, `UPDATE public.folders SET name = 'Gravar no Natal' WHERE id = $1 RETURNING name`, [pasta1]);
+  ok(r.rows?.[0]?.name === 'Gravar no Natal', 'a pessoa renomeia a pasta' + (r.err ? ': ' + r.err : ''));
+  r = await as('authenticated', A, `UPDATE public.folders SET owner_id = $2 WHERE id = $1`, [pasta1, B]);
+  ok(r.err, 'a pasta não muda de dono');
+  r = await as('authenticated', A, 'DELETE FROM public.folders WHERE id = $1 RETURNING id', [pasta2]);
+  const ficou = await one('SELECT count(*)::int AS n FROM public.saved_ideas WHERE id = $1', [minha?.id]);
+  const itens = await one('SELECT count(*)::int AS n FROM public.folder_items WHERE folder_id = $1', [pasta2]);
+  ok(r.rows?.length === 1 && ficou.n === 1 && itens.n === 0, 'apagar a pasta não apaga a ideia');
+  // Arquivar a ideia guardada.
+  r = await as('authenticated', A, `UPDATE public.saved_ideas SET archived_at = now() WHERE id = $1 RETURNING archived_at`, [minha?.id]);
+  ok(r.rows?.[0]?.archived_at, 'a pessoa arquiva a ideia guardada' + (r.err ? ': ' + r.err : ''));
+  r = await as('authenticated', B, `UPDATE public.saved_ideas SET archived_at = now() WHERE id = $1 RETURNING id`, [minha?.id]);
+  ok(r.err || r.rows.length === 0, 'ninguém arquiva a ideia de outra pessoa');
 }
 r = await as('authenticated', A, `INSERT INTO public.creator_signals (kind, detail) VALUES ('ideia_guardada', '{"title":"Guardada"}') RETURNING id`);
 ok(!r.err, 'guardar ideia vira sinal da memória' + (r.err ? ': ' + r.err : ''));

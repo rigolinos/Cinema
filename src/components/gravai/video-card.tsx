@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useConfirm } from "@/components/gravai/confirm";
-import { Archive, ArchiveRestore, Check, MoreHorizontal, RotateCcw, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, Check, FolderOpen, MoreHorizontal, RotateCcw, Trash2, X } from "lucide-react";
+import { FolderSheet, useFolderNames } from "@/components/gravai/pastas";
 import { READY_STAGES, STAGES, Trail, reachableIndex, stageLabel } from "@/components/gravai/trail";
 import { createClient } from "@/lib/supabase/client";
 import { durationLabel } from "@/lib/ideas";
@@ -98,9 +99,11 @@ export function InviteCard({ invite, onRemove }: { invite: InviteRow; onRemove: 
   );
 }
 
-// Cartão do vídeo com menu ⋯ (arquivar/desarquivar e apagar). Avisa a lista quando algo muda.
+// Cartão do vídeo com menu ⋯ (pastas, arquivar/desarquivar e apagar). Avisa a lista quando algo muda.
 export function VideoCard({ video, onChange }: { video: VideoRow; onChange: (v: VideoRow | null) => void }) {
   const [menu, setMenu] = useState(false);
+  const [folders, setFolders] = useState(false);
+  const folderNames = useFolderNames("video", video.id);
   const [error, setError] = useState<string | null>(null);
   const { confirm, sheet } = useConfirm();
 
@@ -147,6 +150,7 @@ export function VideoCard({ video, onChange }: { video: VideoRow; onChange: (v: 
             <>
               {video.archived_at ? "Arquivado · " : ""}
               {video.published_at ? "Publicado" : stageLabel(video.stage)}
+              {folderNames.length > 0 && ` · ${folderNames.join(" · ")}`}
             </>
           }
           action={video.stage === "pronto" || video.stage === "gravar" ? undefined : "Continuar"}
@@ -171,6 +175,18 @@ export function VideoCard({ video, onChange }: { video: VideoRow; onChange: (v: 
               {video.stage === "pronto" ? "Ainda não gravei" : "Já gravei"}
             </button>
           )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenu(false);
+              setFolders(true);
+            }}
+            className="flex min-h-12 items-center gap-2.5 border-b border-border px-4 text-left text-sm font-semibold"
+          >
+            <FolderOpen className="size-4" strokeWidth={1.75} aria-hidden="true" />
+            Pastas
+          </button>
           <button type="button" role="menuitem" onClick={toggleArchive} className="flex min-h-12 items-center gap-2.5 px-4 text-left text-sm font-semibold">
             {video.archived_at ? (
               <ArchiveRestore className="size-4" strokeWidth={1.75} aria-hidden="true" />
@@ -185,6 +201,8 @@ export function VideoCard({ video, onChange }: { video: VideoRow; onChange: (v: 
           </button>
         </div>
       )}
+
+      {folders && <FolderSheet kind="video" id={video.id} title={video.title || "Vídeo sem ideia ainda"} onClose={() => setFolders(false)} />}
 
       {error && (
         <p role="alert" className="mt-1 text-sm text-destructive">

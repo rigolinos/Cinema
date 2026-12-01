@@ -24,7 +24,7 @@ const SHOW = 5;
 
 export default function InicioPage() {
   const [videos, setVideos] = useState<VideoRow[] | null>(null);
-  const saved = useSavedIdeas();
+  const saved = useSavedIdeas()?.filter((i) => !i.archived_at) ?? null;
   const [invites, setInvites] = useState<InviteRow[]>([]);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
