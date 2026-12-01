@@ -201,7 +201,7 @@ export function nicheInSentence(niche: string): string {
 // A ideia que a pessoa escreveu, do jeito dela: o título são as primeiras palavras, o começo é a primeira
 // frase e o texto inteiro fica guardado. Serve para "Já tenho a ideia" e para guardar a ideia para depois.
 // O título não termina em palavra solta ("…três vezes para"): as palavras pequenas do fim saem.
-const LOOSE_END = /^(a|o|as|os|e|ou|de|da|do|das|dos|em|na|no|nas|nos|um|uma|para|pra|pro|por|com|que|se|ao|à|mas|quando|sem|sobre|meu|minha|seu|sua)$/i;
+const LOOSE_END = /^(a|o|as|os|e|ou|de|da|do|das|dos|em|na|no|nas|nos|um|uma|para|pra|pro|por|com|que|se|ao|à|mas|quando|enquanto|porque|pois|até|depois|antes|então|sem|sobre|meu|minha|seu|sua|eu|ele|ela)$/i;
 
 export function ownIdeaParts(text: string): { title: string; hook: string; situation: string; brief: string } {
   const written = text.trim().replace(/\s+/g, " ");

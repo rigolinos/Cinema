@@ -678,6 +678,13 @@ ok((await one('SELECT video_id FROM public.saved_ideas WHERE id = $1', [salva]))
   ok(vm?.start_door === 'ideia' && vm.brief === texto && vm.stage === 'roteiro', 'a ideia dela vira vídeo como "Já tenho a ideia", com o texto dela');
   r = await as('authenticated', A, `INSERT INTO public.saved_ideas (source, title, hook) VALUES ('outra', 'x', 'x')`);
   ok(r.err, 'origem desconhecida é recusada');
+  // Editar a ideia guardada: título e texto, só pelo dono; o vínculo com o vídeo continua fora do alcance.
+  r = await as('authenticated', A, `UPDATE public.saved_ideas SET title = 'Mãe na porta', brief = $2 WHERE id = $1 RETURNING title`, [minha?.id, texto + ' E ela traz marmita.']);
+  ok(r.rows?.[0]?.title === 'Mãe na porta', 'a pessoa edita o título e o texto da ideia que guardou' + (r.err ? ': ' + r.err : ''));
+  r = await as('authenticated', B, `UPDATE public.saved_ideas SET title = 'x' WHERE id = $1 RETURNING id`, [minha?.id]);
+  ok(r.err || r.rows.length === 0, 'ninguém edita a ideia de outra pessoa');
+  r = await as('authenticated', A, `UPDATE public.saved_ideas SET source = 'video' WHERE id = $1 RETURNING id`, [minha?.id]);
+  ok(r.err, 'a origem da ideia não muda à mão');
 }
 r = await as('authenticated', A, `INSERT INTO public.creator_signals (kind, detail) VALUES ('ideia_guardada', '{"title":"Guardada"}') RETURNING id`);
 ok(!r.err, 'guardar ideia vira sinal da memória' + (r.err ? ': ' + r.err : ''));

@@ -119,3 +119,9 @@ describe("a ideia da própria pessoa", () => {
     expect(p.brief).toBe("minha mãe ligando três vezes para saber se eu comi. Na última ela já está na porta");
   });
 });
+
+describe("título da ideia sem palavra solta no fim", () => {
+  it("tira conjunção e pronome do fim", () => {
+    expect(ownIdeaParts("Gato derrubando tudo da mesa enquanto eu gravo").title).toBe("Gato derrubando tudo da mesa");
+  });
+});

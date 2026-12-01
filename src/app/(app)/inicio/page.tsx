@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Plus } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { useSavedIdeas } from "@/components/gravai/guardar";
 import { WelcomeInstall } from "@/components/gravai/instalar";
@@ -73,6 +73,12 @@ export default function InicioPage() {
           <span className="text-sm opacity-75">Da ideia à gravação</span>
         </span>
         <ArrowRight className="size-6" strokeWidth={1.75} aria-hidden="true" />
+      </Link>
+
+      {/* Anotar como no bloco de notas: um toque e o cursor já está na ideia. */}
+      <Link href="/ideias/guardadas?anotar=1" className="-mt-3 flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold underline">
+        <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        Anotar uma ideia
       </Link>
 
       {/* As ideias guardadas a um toque. A quinzena saiu daqui: repetia o "Do zero" com ideias soltas. */}
