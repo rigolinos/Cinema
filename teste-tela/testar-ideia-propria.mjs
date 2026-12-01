@@ -80,7 +80,8 @@ await p.getByRole("button", { name: "Cancelar" }).click();
 check("Cancelar deixa como estava", lista.find((i) => i.title === "Mãe na porta com marmita")?.brief === `${texto}\nE ela traz marmita.`);
 
 // ── Apagar
-await p.getByRole("button", { name: /Apagar a sua ideia: Gato/ }).click();
+await p.getByRole("button", { name: /Opções da ideia: Gato/ }).click();
+await p.getByRole("button", { name: "Apagar a ideia" }).click();
 await p.getByRole("button", { name: "Apagar", exact: true }).click();
 await p.waitForTimeout(300);
 check("apagar pede confirmação e tira da lista", lista.length === 1);

@@ -156,7 +156,7 @@ export function StartSheet({
 }
 
 export function IdeiasQuinzena() {
-  const savedCount = useSavedIdeas()?.length ?? 0;
+  const savedCount = useSavedIdeas()?.filter((i) => !i.archived_at).length ?? 0;
   const [niche, setNiche] = useState<string | null | undefined>(undefined);
   const [platforms, setPlatforms] = useState<string[]>([]);
   const [nicheDraft, setNicheDraft] = useState("");

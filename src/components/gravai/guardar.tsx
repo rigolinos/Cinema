@@ -23,6 +23,7 @@ export interface SavedIdea {
   why: string | null;
   brief?: string; // o texto inteiro da ideia da pessoa
   video_id: string | null;
+  archived_at?: string | null; // no arquivo: sai da frente sem apagar
   created_at: string;
 }
 
@@ -82,8 +83,8 @@ async function toggle(idea: IdeaToSave): Promise<boolean> {
 }
 
 // Guarda a ideia que a própria pessoa escreveu. Ela não vem de outra lista: o banco dá o código.
-// O título é opcional: sem ele, valem as primeiras palavras da ideia.
-export async function saveOwnIdea(text: string, title = ""): Promise<boolean> {
+// O título é opcional: sem ele, valem as primeiras palavras da ideia. Devolve a ideia guardada.
+export async function saveOwnIdea(text: string, title = ""): Promise<SavedIdea | null> {
   const parts = ownIdeaParts(text);
   if (title.trim()) parts.title = title.trim().replace(/\s+/g, " ").slice(0, 140);
   const { data, error } = await createClient()
@@ -91,11 +92,11 @@ export async function saveOwnIdea(text: string, title = ""): Promise<boolean> {
     .insert({ source: "pessoa", title: parts.title, hook: parts.hook, situation: parts.situation, brief: parts.brief, format_slug: null, why: null })
     .select("*")
     .single();
-  if (error || !data) return false;
+  if (error || !data) return null;
   items = [data as SavedIdea, ...(items ?? [])];
   notify();
   logSignal("ideia_guardada", { title: parts.title, propria: true });
-  return true;
+  return data as SavedIdea;
 }
 
 // Edita o título e o texto de uma ideia guardada. Na ideia da pessoa, o texto inteiro fica em brief e o
@@ -113,7 +114,17 @@ export async function updateSavedIdea(idea: SavedIdea, title: string, text: stri
   return true;
 }
 
-// Tira da lista a ideia que a pessoa escreveu (o texto some junto).
+// Manda a ideia para o arquivo ou traz de volta.
+export async function archiveSavedIdea(idea: SavedIdea, archive: boolean): Promise<boolean> {
+  const archived_at = archive ? new Date().toISOString() : null;
+  const { error } = await createClient().from("saved_ideas").update({ archived_at }).eq("id", idea.id);
+  if (error) return false;
+  items = (items ?? []).map((i) => (i.id === idea.id ? { ...i, archived_at } : i));
+  notify();
+  return true;
+}
+
+// Tira a ideia das guardadas (a que a pessoa escreveu some junto com o texto).
 export async function deleteOwnIdea(idea: SavedIdea): Promise<boolean> {
   forgetSaved(idea.id);
   const { error } = await createClient().from("saved_ideas").delete().eq("id", idea.id);

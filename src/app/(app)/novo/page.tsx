@@ -54,7 +54,7 @@ function Doors() {
   const searchParams = useSearchParams();
   const formato = searchParams.get("formato");
   const started = useRef(false);
-  const saved = useSavedIdeas();
+  const saved = useSavedIdeas()?.filter((i) => !i.archived_at) ?? null;
   const [busy, setBusy] = useState<Door | null>(null);
   const [error, setError] = useState<string | null>(null);
 

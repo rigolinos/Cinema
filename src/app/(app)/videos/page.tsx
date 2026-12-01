@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { FolderBar, SearchField, useFolders } from "@/components/gravai/pastas";
 import { InviteCard, VideoCard, type VideoRow } from "@/components/gravai/video-card";
 import { createClient } from "@/lib/supabase/client";
 import { withInvites, type InviteRow } from "@/lib/convites";
 import { isEmptyDraft, videoTab, type VideoTab } from "@/lib/meus-videos";
+import { folderCounts, foldersOf, matchesSearch, type FolderFilter } from "@/lib/pastas";
 import { SlateTabs } from "@/components/gravai/slate-tabs";
 
 const TABS: [VideoTab, string][] = [
@@ -27,6 +29,10 @@ export default function MeusVideosPage() {
   const [tab, setTab] = useState<VideoTab>("criando");
   const [cleaning, setCleaning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<FolderFilter>("todas");
+  const onFilter = useCallback((f: FolderFilter) => setFilter(f), []);
+  const folders = useFolders();
 
   const load = useCallback(() => {
     const db = createClient();
@@ -52,22 +58,45 @@ export default function MeusVideosPage() {
     load();
   }
 
-  const counts = Object.fromEntries((["criando", "prontos", "gravados", "arquivados"] as VideoTab[]).map((t) => [t, [...(videos ?? []), ...invites].filter((v) => videoTab(v) === t).length])) as Record<VideoTab, number>;
-  const shown = withInvites((videos ?? []).filter((v) => videoTab(v) === tab), invites.filter((i) => videoTab(i) === tab));
+  // Busca e pasta valem para todas as abas; os convites não entram em pastas (o vídeo é de outra pessoa).
+  const folderIds = typeof filter === "object" ? filter.folder : null;
+  const fits = (v: VideoRow) => (!folderIds || foldersOf("video", v.id, folders?.items ?? []).includes(folderIds)) && matchesSearch(query, v.title, v.hook, v.situation);
+  const fitsInvite = (i: InviteRow) => !folderIds && matchesSearch(query, i.title);
+  const mine = (videos ?? []).filter(fits);
+  const theirs = invites.filter(fitsInvite);
+  const counts = Object.fromEntries((["criando", "prontos", "gravados", "arquivados"] as VideoTab[]).map((t) => [t, [...mine, ...theirs].filter((v) => videoTab(v) === t).length])) as Record<VideoTab, number>;
+  // Buscando, a resposta vem de todas as abas (menos o arquivo): ninguém sabe em que aba o vídeo está.
+  const searching = query.trim() !== "";
+  const inView = (t: VideoTab) => (searching ? t !== "arquivados" : t === tab);
+  const shown = withInvites(mine.filter((v) => inView(videoTab(v))), theirs.filter((i) => inView(videoTab(i))));
+  const live = useMemo(() => (videos ?? []).filter((v) => !v.archived_at), [videos]);
+  const perFolder = useMemo(() => folderCounts("video", folders?.items ?? [], new Set(live.map((v) => v.id))), [folders, live]);
+  const filtering = Boolean(query.trim() || folderIds);
   const empties = (videos ?? []).filter((v) => !v.archived_at && isEmptyDraft(v)).length;
 
   return (
     <div className="flex flex-col gap-5">
       <h1 className="font-display text-[32px]">Vídeos</h1>
 
-      <SlateTabs
-        label="Situação dos vídeos"
-        items={TABS.map(([t, label]) => ({ id: t, label, count: videos ? counts[t] : undefined }))}
-        value={tab}
-        onChange={setTab}
-      />
+      {videos && videos.length > 0 && (
+        <div className="flex flex-col gap-2.5">
+          <SearchField label="Buscar nos vídeos" value={query} onChange={setQuery} />
+          <FolderBar label="Pastas dos vídeos" value={filter} onChange={onFilter} total={live.length} counts={perFolder} />
+        </div>
+      )}
 
-      {tab === "criando" && empties > 0 && (
+      {searching ? (
+        <p className="label-set text-muted-foreground">{shown.length === 1 ? "1 vídeo encontrado" : `${shown.length} vídeos encontrados`}</p>
+      ) : (
+        <SlateTabs
+          label="Situação dos vídeos"
+          items={TABS.map(([t, label]) => ({ id: t, label, count: videos ? counts[t] : undefined }))}
+          value={tab}
+          onChange={setTab}
+        />
+      )}
+
+      {!searching && tab === "criando" && empties > 0 && (
         <button type="button" onClick={cleanEmpty} disabled={cleaning} className="flex min-h-11 items-center self-start text-sm font-semibold underline disabled:opacity-40">
           {cleaning ? "Limpando…" : `Limpar rascunhos vazios (${empties})`}
         </button>
@@ -75,8 +104,10 @@ export default function MeusVideosPage() {
       {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
 
       {videos === null && <p className="label-set text-muted-foreground">Carregando…</p>}
-      {tab === "arquivados" && <h2 className="label-set text-muted-foreground">Arquivo</h2>}
-      {videos && shown.length === 0 && <p className="rounded-2xl bg-card p-4 text-sm leading-relaxed text-muted-foreground">{EMPTY[tab]}</p>}
+      {!searching && tab === "arquivados" && <h2 className="label-set text-muted-foreground">Arquivo</h2>}
+      {videos && shown.length === 0 && (
+        <p className="rounded-2xl bg-card p-4 text-sm leading-relaxed text-muted-foreground">{searching ? `Nenhum vídeo com “${query.trim()}”${folderIds ? " nesta pasta" : ""}.` : filtering ? "Nada desta aba nesta pasta." : EMPTY[tab]}</p>
+      )}
 
       <div className="flex flex-col gap-2.5">
         {shown.map((item) =>
@@ -93,7 +124,7 @@ export default function MeusVideosPage() {
       </div>
 
       {/* Só aparece para quem já arquivou algo: para os outros, seria mais um nome a explicar. */}
-      {tab !== "arquivados" && counts.arquivados > 0 && (
+      {!searching && tab !== "arquivados" && counts.arquivados > 0 && (
         <button type="button" onClick={() => setTab("arquivados")} className="flex min-h-11 items-center self-start text-sm font-semibold text-muted-foreground underline">
           Ver arquivo ({counts.arquivados})
         </button>
