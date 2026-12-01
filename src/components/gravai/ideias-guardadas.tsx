@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArchiveRestore, BookmarkMinus, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, BookmarkMinus, ClipboardPaste, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { ColarNotas } from "@/components/gravai/colar-notas";
 import { Explain } from "@/components/gravai/explain";
 import { useConfirm } from "@/components/gravai/confirm";
 import { archiveSavedIdea, deleteOwnIdea, saveOwnIdea, updateSavedIdea, useSavedIdeas, type SavedIdea } from "@/components/gravai/guardar";
@@ -34,6 +35,7 @@ function OwnIdeaForm({ folder }: { folder?: { id: string; name: string } }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [pasting, setPasting] = useState(false);
   const ideaBox = useRef<HTMLTextAreaElement | null>(null);
 
   // Vindo de "Anotar uma ideia" no Início, o cursor já está na ideia.
@@ -101,6 +103,12 @@ function OwnIdeaForm({ folder }: { folder?: { id: string; name: string } }) {
           {note}
         </p>
       )}
+      {/* Muitas ideias anotadas no celular: cola tudo de uma vez. */}
+      <button type="button" onClick={() => setPasting(true)} className="flex min-h-11 items-center gap-2 self-start text-sm font-semibold underline">
+        <ClipboardPaste className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        Colar várias do bloco de notas
+      </button>
+      {pasting && <ColarNotas folderId={folder?.id} onClose={() => setPasting(false)} />}
     </form>
   );
 }
@@ -266,17 +274,6 @@ export function IdeiasGuardadas() {
   }, []);
 
   if (saved === null) return <p className="label-set text-muted-foreground">Carregando…</p>;
-  if (saved.length === 0) {
-    return (
-      <div className="flex flex-col gap-4">
-        <OwnIdeaForm />
-        <p className="rounded-2xl bg-card p-4 text-sm leading-relaxed text-muted-foreground">
-          Nenhuma ideia guardada ainda. Escreva a sua aqui em cima ou toque no marcador de uma ideia sugerida.
-        </p>
-      </div>
-    );
-  }
-
   async function remove(idea: SavedIdea) {
     const own = idea.source === "pessoa";
     const ok = await confirm(
@@ -296,13 +293,22 @@ export function IdeiasGuardadas() {
   return (
     <section aria-label="Ideias guardadas" className="flex flex-col gap-2.5">
       {sheet}
+      {/* O formulário fica sempre no mesmo lugar: a primeira ideia guardada não pode fechar a colagem aberta. */}
       <OwnIdeaForm folder={openFolder} />
-      <div className="mt-2 flex flex-col gap-2.5">
-        <SearchField label="Buscar nas ideias" value={query} onChange={setQuery} />
-        <FolderBar label="Pastas das ideias" value={filter} onChange={onFilter} total={active.length} counts={counts} archived={archived} />
-      </div>
-      {filter === "arquivadas" && <h2 className="label-set text-muted-foreground">Arquivo</h2>}
-      {shown.length === 0 && <p className="rounded-2xl bg-card p-4 text-sm leading-relaxed text-muted-foreground">{emptyText}</p>}
+      {saved.length === 0 ? (
+        <p className="mt-2 rounded-2xl bg-card p-4 text-sm leading-relaxed text-muted-foreground">
+          Nenhuma ideia guardada ainda. Escreva a sua aqui em cima ou toque no marcador de uma ideia sugerida.
+        </p>
+      ) : (
+        <>
+          <div className="mt-2 flex flex-col gap-2.5">
+            <SearchField label="Buscar nas ideias" value={query} onChange={setQuery} />
+            <FolderBar label="Pastas das ideias" value={filter} onChange={onFilter} total={active.length} counts={counts} archived={archived} />
+          </div>
+          {filter === "arquivadas" && <h2 className="label-set text-muted-foreground">Arquivo</h2>}
+          {shown.length === 0 && <p className="rounded-2xl bg-card p-4 text-sm leading-relaxed text-muted-foreground">{emptyText}</p>}
+        </>
+      )}
       {shown.map((idea) => (
         <IdeaCard key={idea.id} idea={idea} onUse={() => setPicked(idea)} onRemove={() => remove(idea)} />
       ))}

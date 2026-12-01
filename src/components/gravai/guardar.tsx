@@ -99,6 +99,22 @@ export async function saveOwnIdea(text: string, title = ""): Promise<SavedIdea |
   return data as SavedIdea;
 }
 
+// Guarda de uma vez várias ideias que a pessoa colou do bloco de notas. Devolve as guardadas, na ordem do texto.
+export async function saveOwnIdeas(list: { title: string; text: string }[]): Promise<SavedIdea[] | null> {
+  if (list.length === 0) return [];
+  const rows = list.map(({ title, text }) => {
+    const parts = ownIdeaParts(text);
+    return { source: "pessoa", title: title.trim().replace(/\s+/g, " ").slice(0, 140) || parts.title, hook: parts.hook, situation: parts.situation, brief: parts.brief, format_slug: null, why: null };
+  });
+  const { data, error } = await createClient().from("saved_ideas").insert(rows).select("*");
+  if (error || !data) return null;
+  const saved = data as SavedIdea[];
+  items = [...saved, ...(items ?? [])];
+  notify();
+  logSignal("ideia_guardada", { colado: true, quantas: saved.length });
+  return saved;
+}
+
 // Edita o título e o texto de uma ideia guardada. Na ideia da pessoa, o texto inteiro fica em brief e o
 // começo e a situação acompanham; na ideia sugerida, o texto é a situação.
 export async function updateSavedIdea(idea: SavedIdea, title: string, text: string): Promise<boolean> {
