@@ -82,8 +82,10 @@ async function toggle(idea: IdeaToSave): Promise<boolean> {
 }
 
 // Guarda a ideia que a própria pessoa escreveu. Ela não vem de outra lista: o banco dá o código.
-export async function saveOwnIdea(text: string): Promise<boolean> {
+// O título é opcional: sem ele, valem as primeiras palavras da ideia.
+export async function saveOwnIdea(text: string, title = ""): Promise<boolean> {
   const parts = ownIdeaParts(text);
+  if (title.trim()) parts.title = title.trim().replace(/\s+/g, " ").slice(0, 140);
   const { data, error } = await createClient()
     .from("saved_ideas")
     .insert({ source: "pessoa", title: parts.title, hook: parts.hook, situation: parts.situation, brief: parts.brief, format_slug: null, why: null })
@@ -93,6 +95,21 @@ export async function saveOwnIdea(text: string): Promise<boolean> {
   items = [data as SavedIdea, ...(items ?? [])];
   notify();
   logSignal("ideia_guardada", { title: parts.title, propria: true });
+  return true;
+}
+
+// Edita o título e o texto de uma ideia guardada. Na ideia da pessoa, o texto inteiro fica em brief e o
+// começo e a situação acompanham; na ideia sugerida, o texto é a situação.
+export async function updateSavedIdea(idea: SavedIdea, title: string, text: string): Promise<boolean> {
+  const own = idea.source === "pessoa";
+  const parts = ownIdeaParts(text);
+  const patch = own
+    ? { title: title.trim().replace(/\s+/g, " ").slice(0, 140) || parts.title, hook: parts.hook, situation: parts.situation, brief: parts.brief }
+    : { title: title.trim().replace(/\s+/g, " ").slice(0, 140) || idea.title, situation: text.trim().slice(0, 600) };
+  const { error } = await createClient().from("saved_ideas").update(patch).eq("id", idea.id);
+  if (error) return false;
+  items = (items ?? []).map((i) => (i.id === idea.id ? { ...i, ...patch } : i));
+  notify();
   return true;
 }
 
