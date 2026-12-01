@@ -98,6 +98,19 @@ export async function toggleInFolder(kind: FolderKind, id: string, folderId: str
   return true;
 }
 
+// Põe várias ideias (ou vídeos) de uma vez numa pasta.
+export async function addAllToFolder(kind: FolderKind, ids: string[], folderId: string): Promise<boolean> {
+  if (ids.length === 0) return true;
+  const column = kind === "ideia" ? "saved_idea_id" : "video_id";
+  const { data, error } = await createClient()
+    .from("folder_items")
+    .insert(ids.map((id) => ({ folder_id: folderId, [column]: id })))
+    .select("id, folder_id, saved_idea_id, video_id");
+  if (error || !data) return false;
+  set({ folders: state?.folders ?? [], items: [...(state?.items ?? []), ...(data as FolderItem[])] });
+  return true;
+}
+
 // Nomes das pastas de um item, para mostrar no cartão.
 export function useFolderNames(kind: FolderKind, id: string): string[] {
   const s = useFolders();

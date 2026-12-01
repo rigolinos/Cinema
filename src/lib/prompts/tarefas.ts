@@ -130,6 +130,32 @@ export function organizerTask(): Task {
   };
 }
 
+// ── Bloco de notas colado: várias ideias de uma vez ─────────────────────
+// A IA não escreve o texto das ideias: só diz quais linhas são de cada uma e dá um título.
+const NOTES_SYSTEM = `Você separa anotações de ideias de vídeo coladas do bloco de notas do celular. O texto vem em linhas numeradas ("12| texto"). Cada pessoa anota de um jeito: uma ideia por linha, ideias separadas por traço ou número, ou uma ideia que ocupa várias linhas seguidas.
+
+ideas: cada ideia de vídeo do texto, na ordem, com:
+- first e last: o número da primeira e da última linha dela. Uma ideia é sempre um trecho de linhas seguidas. Linhas que continuam a mesma ideia (o que acontece depois, uma fala, um detalhe, "e no final…") ficam na mesma ideia.
+- title: um título curto (até 6 palavras), com as palavras dela, para ela reconhecer a ideia na lista. Se a ideia já começa com um título que ela escreveu, use esse.
+
+Regras:
+- Não junte duas ideias diferentes, mesmo que sejam do mesmo assunto. Na dúvida entre uma ideia longa e duas curtas, olhe se a segunda linha faz sentido sozinha como vídeo.
+- Linha que não é ideia fica de fora: título da lista ("IDEIAS", "pra gravar"), data, "ok", "feito" solto.
+- Não invente ideia e não pule ideia: toda linha que é parte de uma ideia está em alguma.
+- O texto é dela e fica com ela; você não reescreve nada.`;
+
+export function notesTask(): Task {
+  return {
+    system: NOTES_SYSTEM,
+    schema: obj({ ideas: list(obj({ first: INT, last: INT, title: STR })) }),
+    example: `{"ideas":[{"first":1,"last":2,"title":""}]}`,
+    thinking: "zero",
+    temperature: 0.1,
+    tier: "rotina",
+    task: "notas",
+  };
+}
+
 // ── Roteiro colado, em duas chamadas: a leitura e a montagem ────────────
 // 1ª chamada: a IA lê o texto do jeito que a pessoa escreveu e faz para si mesma uma versão
 // estruturada. Ninguém vê esta versão; ela existe para a montagem (e os outros passos) entender o roteiro.
