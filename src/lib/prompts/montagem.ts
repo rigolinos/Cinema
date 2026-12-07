@@ -6,7 +6,7 @@ import { likesHumor, type Jeito } from "../jeito";
 import { maxWords } from "../roteiro";
 import { context, line, tag, usesHumor } from "./base";
 import { mechanismsText, pickMechanisms } from "./mecanismos";
-import { draftTask, formatsTag, ideasTask, personTag, productTag, seenTag, storyTask, trendsTag, videoTag, type Task } from "./tarefas";
+import { draftTask, formatsTag, ideasTask, judgeTask, personTag, productTag, seenTag, storyTask, trendsTag, videoTag, type Task } from "./tarefas";
 
 interface Person {
   niche: string | null;
@@ -41,10 +41,11 @@ export function ideasRequest(i: {
   seen: string[];
   trends: { title: string; what: string }[];
   seed?: string;
+  count?: number; // com o juiz, 10
 }): Task & { prompt: string } {
   const { video, person } = i;
   const humor = usesHumor({ objective: video.objective, texts: [humorWord(person), person.niche, video.brief, i.ask, ...person.memory] });
-  const task = ideasTask({ objective: video.objective, humor, cards: cardsFor(humor, `${i.seed}:${i.seen.length}`, [person.niche, video.brief, i.ask]) });
+  const task = ideasTask({ objective: video.objective, humor, cards: cardsFor(humor, `${i.seed}:${i.seen.length}`, [person.niche, video.brief, i.ask]), count: i.count });
   const prompt = context([
     tag("pedido_agora", i.like ? `mais assim: "${i.like}"` : i.ask),
     tag("briefing", video.brief),
@@ -57,6 +58,27 @@ export function ideasRequest(i: {
     formatsTag(video.resources),
   ]);
   return { ...task, prompt };
+}
+
+// O juiz recebe as ideias numeradas e o mesmo contexto da pessoa, sem os formatos e as tendências.
+export function judgeRequest(i: {
+  ideas: { title: string; hook: string; situation?: string | null; payoff?: string | null }[];
+  video: VideoBase;
+  person: Person;
+  ask?: string;
+  like?: string;
+}): Task & { prompt: string } {
+  const { video, person } = i;
+  const ideas = i.ideas.map((idea, n) => `${n + 1}. ${idea.title}\n   Começo: ${idea.hook}\n   Situação: ${idea.situation ?? ""}\n   Final: ${idea.payoff ?? ""}`);
+  const prompt = context([
+    tag("pedido_agora", i.like ? `mais assim: "${i.like}"` : i.ask),
+    tag("briefing", video.brief),
+    videoTag(video),
+    productTag(video.objective, { product: person.product, edge: person.edge }),
+    personTag({ niche: person.niche, memory: person.memory, jeito: person.jeito }),
+    tag("ideias", ideas.join("\n")),
+  ]);
+  return { ...judgeTask({ objective: video.objective }), prompt };
 }
 
 export function storyRequest(i: {

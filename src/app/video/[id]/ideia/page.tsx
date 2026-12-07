@@ -2,7 +2,7 @@
 
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowUp, Pencil } from "lucide-react";
+import { ArrowUp, Check, Pencil } from "lucide-react";
 import { Explain } from "@/components/gravai/explain";
 import { ReportAi } from "@/components/gravai/denunciar";
 import { BriefBox, OwnIdeaBox, PasteBox } from "@/components/gravai/portas";
@@ -131,6 +131,8 @@ export default function IdeiaPage({ params }: { params: Promise<{ id: string }> 
   const [ideas, setIdeas] = useState<VideoIdea[]>([]);
   // Ideias chegando, ainda sem id: aparecem uma a uma enquanto a IA escreve, sem botões ativos.
   const [incoming, setIncoming] = useState<Pick<VideoIdea, "title" | "hook" | "situation" | "format_slug">[]>([]);
+  // Andamento da rodada: quantas a IA já escreveu e se o juiz já está escolhendo as 5.
+  const [pool, setPool] = useState<{ made: number; total: number; judging: boolean } | null>(null);
   const [requests, setRequests] = useState<Record<number, string>>({});
   const [ask, setAsk] = useState("");
   const [adjusting, setAdjusting] = useState<string | null>(null); // a ideia com a caixa de ajuste aberta
@@ -200,6 +202,7 @@ export default function IdeiaPage({ params }: { params: Promise<{ id: string }> 
       setBusy("ideas");
       setError(null);
       setIncoming([]);
+      setPool(null);
       const res = await fetch("/api/ideias", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -224,8 +227,10 @@ export default function IdeiaPage({ params }: { params: Promise<{ id: string }> 
         buffer = lines.pop() ?? "";
         for (const line of lines) {
           if (!line.trim()) continue;
-          const event = JSON.parse(line) as { type: string; idea?: VideoIdea; ideas?: VideoIdea[]; error?: string };
+          const event = JSON.parse(line) as { type: string; idea?: VideoIdea; ideas?: VideoIdea[]; error?: string; made?: number; total?: number };
           if (event.type === "idea" && event.idea) setIncoming((list) => [...list, event.idea!]);
+          if (event.type === "progress") setPool({ made: event.made ?? 0, total: event.total ?? 10, judging: false });
+          if (event.type === "judging") setPool({ made: event.made ?? 10, total: event.made ?? 10, judging: true });
           if (event.type === "error") {
             setError(event.error ?? "A IA não respondeu direito desta vez. Tente de novo.");
             finished = true;
@@ -242,6 +247,7 @@ export default function IdeiaPage({ params }: { params: Promise<{ id: string }> 
         }
       }
       setIncoming([]);
+      setPool(null);
       setBusy(null);
     },
     [id],
@@ -746,9 +752,25 @@ export default function IdeiaPage({ params }: { params: Promise<{ id: string }> 
               </article>
             ))}
             <div className="flex flex-col gap-2 rounded-2xl border-[1.5px] border-dashed border-input p-4">
-              <p className="label-set text-muted-foreground">
-                <Thinking label="Pensando nas ideias" steps={STEPS.ideias} />
-              </p>
+              {pool?.judging ? (
+                <>
+                  <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                    <Check className="size-4" strokeWidth={2.5} aria-hidden="true" />
+                    Pensei em {pool.made} ideias
+                  </p>
+                  <p className="label-set">
+                    <Thinking label="Escolhendo as 5 que mais combinam com você" />
+                  </p>
+                </>
+              ) : (
+                <p className="label-set text-muted-foreground">
+                  {pool && pool.made > 0 ? (
+                    <Thinking label={`Pensando nas ideias: ${pool.made} de ${pool.total}`} />
+                  ) : (
+                    <Thinking label="Pensando nas ideias" steps={STEPS.ideias} />
+                  )}
+                </p>
+              )}
               <span className="h-2 w-3/4 rounded-full bg-input" aria-hidden="true" />
               <span className="h-2 w-1/2 rounded-full bg-input" aria-hidden="true" />
             </div>
