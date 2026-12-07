@@ -41,7 +41,7 @@ check("Anotar uma ideia abre com o cursor na ideia", await p.getByLabel("Sua ide
 await p.getByLabel("Título (opcional)", { exact: true }).fill("Mãe na porta");
 await p.getByLabel("Sua ideia", { exact: true }).fill(texto);
 await p.getByRole("button", { name: "Guardar", exact: true }).click();
-await p.getByRole("article").getByText("Sua ideia", { exact: true }).first().waitFor();
+await p.getByText("Guardada. Pode escrever a próxima.").waitFor();
 let t = await p.locator("body").innerText();
 check("guarda com o título escrito", lista[0]?.title === "Mãe na porta" && t.includes("Mãe na porta") && t.includes(texto), JSON.stringify(lista[0] ?? {}).slice(0, 160));
 check("os dois campos ficam limpos", (await p.getByLabel("Título (opcional)", { exact: true }).inputValue()) === "" && (await p.getByLabel("Sua ideia", { exact: true }).inputValue()) === "");
@@ -51,6 +51,8 @@ await p.getByLabel("Sua ideia", { exact: true }).fill("Gato derrubando tudo da m
 await p.getByRole("button", { name: "Guardar", exact: true }).click();
 await p.waitForTimeout(300);
 check("sem título, vale o começo da ideia", lista[0]?.title === "Gato derrubando tudo da mesa", lista[0]?.title);
+await p.getByRole("dialog").getByRole("button", { name: "Fechar" }).click();
+await p.waitForTimeout(400);
 await p.screenshot({ path: path.join(out, "ip-1-guardadas.png"), fullPage: true });
 
 // ── Editar: tocar no texto abre a edição

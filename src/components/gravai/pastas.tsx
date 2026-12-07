@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Check, Plus, Search, X } from "lucide-react";
+import { Archive, Check, ChevronLeft, Folder as FolderIcon, ListChecks, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useConfirm } from "@/components/gravai/confirm";
 import { Folha } from "@/components/gravai/folha";
 import { createClient } from "@/lib/supabase/client";
-import { FOLDER_NAME_MAX, cleanFolderName, folderDiff, foldersOf, sortFolders, type Folder, type FolderFilter, type FolderItem, type FolderKind } from "@/lib/pastas";
+import { FOLDER_NAME_MAX, cleanFolderName, folderDiff, foldersOf, itemKey, matchesSearch, sortFolders, type Folder, type FolderItem, type FolderKind } from "@/lib/pastas";
 import { cn } from "@/lib/utils";
 
-// Pastas da pessoa, uma lista só para o app inteiro: criar uma pasta na folha já aparece na barra.
+// Pastas da pessoa, uma lista só para o app inteiro: criar uma pasta na folha já aparece na lista.
 interface State {
   folders: Folder[];
   items: FolderItem[];
@@ -177,12 +177,12 @@ function NameField({ label, initial = "", action, onDone, onCancel }: { label: s
 }
 
 // Campo de busca da lista.
-export function SearchField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+export function SearchField({ label, value, onChange, autoFocus = false }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
   return (
     <label className="relative flex items-center">
       <span className="sr-only">{label}</span>
       <Search className="pointer-events-none absolute left-4 size-4 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
-      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} className={cn(field, "min-h-12 pl-10 pr-11 [&::-webkit-search-cancel-button]:appearance-none")} />
+      <input type="search" autoFocus={autoFocus} value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} className={cn(field, "min-h-12 pl-10 pr-11 [&::-webkit-search-cancel-button]:appearance-none")} />
       {value && (
         <button type="button" onClick={() => onChange("")} aria-label="Limpar a busca" className="absolute right-1 flex size-11 items-center justify-center text-muted-foreground">
           <X className="size-4" strokeWidth={1.75} aria-hidden="true" />
@@ -192,109 +192,311 @@ export function SearchField({ label, value, onChange }: { label: string; value: 
   );
 }
 
-const same = (a: FolderFilter, b: FolderFilter) => (typeof a === "string" || typeof b === "string" ? a === b : a.folder === b.folder);
+// ── Biblioteca (como a do Spotify): topo com lupa e +, Todas ou Pastas, e a pasta aberta como página ──
 
-// Barra de pastas: Todas, cada pasta com quantos itens tem, + Nova pasta e, nas ideias, o arquivo.
-// Com uma pasta escolhida, aparecem Renomear e Apagar pasta logo abaixo.
-export function FolderBar({
-  label,
-  value,
-  onChange,
-  total,
+// Onde a pessoa está na lista: tudo, a lista de pastas, dentro de uma pasta ou no arquivo.
+export type LibraryView = { at: "todas" } | { at: "pastas" } | { at: "pasta"; id: string } | { at: "arquivadas" };
+
+// Botão redondo só com ícone, do topo da lista.
+export function LibraryIcon({ label, onClick, expanded, children }: { label: string; onClick: () => void; expanded?: boolean; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} aria-expanded={expanded} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-input">
+      {children}
+    </button>
+  );
+}
+
+// Topo: o nome da lista (ou da pasta), a lupa, que abre a busca, e as ações (+, ⋯).
+export function LibraryTop({
+  eyebrow,
+  title,
+  back,
+  search,
+  children,
+}: {
+  eyebrow?: string; // a linha pequena acima do título ("Pasta")
+  title: string;
+  back?: React.ReactNode; // a seta de voltar, quando houver
+  search: { label: string; value: string; onChange: (v: string) => void };
+  children?: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const showing = open || search.value !== "";
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Os botões ficam na linha da seta: o nome da pasta, mesmo comprido, tem a largura toda. */}
+      <div className="-mt-3 flex min-h-11 items-center justify-between gap-2">
+        {back ?? <span />}
+        <div className="flex shrink-0 gap-2">
+          <LibraryIcon
+            label={search.label}
+            expanded={showing}
+            onClick={() => {
+              if (showing) search.onChange("");
+              setOpen(!showing);
+            }}
+          >
+            <Search className="size-5" strokeWidth={1.75} aria-hidden="true" />
+          </LibraryIcon>
+          {children}
+        </div>
+      </div>
+      <header className="flex min-w-0 flex-col gap-1.5">
+        {eyebrow && <p className="label-set text-muted-foreground">{eyebrow}</p>}
+        <h1 className="font-display text-[30px] leading-tight [overflow-wrap:break-word]">{title}</h1>
+      </header>
+      {showing && <SearchField label={search.label} value={search.value} onChange={search.onChange} autoFocus />}
+    </div>
+  );
+}
+
+// Todas ou Pastas: dois filtros, em vez de uma fila com todas as pastas.
+export function LibraryChips({ all, total, folders, view, onChange }: { all: string; total: number; folders: number; view: "todas" | "pastas"; onChange: (v: "todas" | "pastas") => void }) {
+  const option = (v: "todas" | "pastas", text: string, n: number) => (
+    <button type="button" aria-pressed={view === v} onClick={() => onChange(v)} className={cn(chip, view === v && chipOn)}>
+      {text}
+      <span className={cn("font-mono text-xs", view === v ? "text-background/70" : "text-muted-foreground")}>{n}</span>
+    </button>
+  );
+  return (
+    <div role="group" aria-label="Mostrar" className="flex gap-2">
+      {option("todas", all, total)}
+      {option("pastas", "Pastas", folders)}
+    </div>
+  );
+}
+
+const row = "flex min-h-16 w-full items-center gap-3 border-b border-border py-2 text-left";
+const rowIcon = "flex size-11 shrink-0 items-center justify-center rounded-xl border border-input";
+
+// A lista de pastas: Nova pasta primeiro, depois cada pasta com quantos itens tem e, nas ideias, o arquivo.
+export function FolderList({
+  unit,
   counts,
+  onOpen,
+  creating,
+  onCreating,
   archived,
 }: {
-  label: string;
-  value: FolderFilter;
-  onChange: (f: FolderFilter) => void;
-  total: number;
+  unit: [string, string]; // ["ideia", "ideias"]
   counts: Map<string, number>;
-  archived?: number; // sem ele, a barra não mostra o arquivo
+  onOpen: (v: LibraryView) => void;
+  creating: boolean;
+  onCreating: (on: boolean) => void;
+  archived?: number;
 }) {
   const s = useFolders();
-  const [creating, setCreating] = useState(false);
+  const many = (n: number) => `${n} ${n === 1 ? unit[0] : unit[1]}`;
+  return (
+    <div className="flex flex-col">
+      {creating ? (
+        <div className="border-b border-border py-2">
+          <NameField
+            label="Nome da pasta nova"
+            action="Criar"
+            onCancel={() => onCreating(false)}
+            onDone={async (name) => {
+              const r = await createFolder(name);
+              if (typeof r === "string") return r;
+              onCreating(false);
+              onOpen({ at: "pasta", id: r.id });
+              return null;
+            }}
+          />
+        </div>
+      ) : (
+        <button type="button" onClick={() => onCreating(true)} className={row}>
+          <span className={cn(rowIcon, "border-dashed")}>
+            <Plus className="size-5" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <span className="font-semibold">Nova pasta</span>
+        </button>
+      )}
+      {s === null && <p className="label-set py-3 text-muted-foreground">Carregando…</p>}
+      {s?.folders.map((f) => (
+        <button key={f.id} type="button" onClick={() => onOpen({ at: "pasta", id: f.id })} className={row}>
+          <span className={rowIcon}>
+            <FolderIcon className="size-5" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-semibold">{f.name}</span>
+            <span className="text-sm text-muted-foreground">{many(counts.get(f.id) ?? 0)}</span>
+          </span>
+        </button>
+      ))}
+      {archived !== undefined && archived > 0 && (
+        <button type="button" onClick={() => onOpen({ at: "arquivadas" })} className={row}>
+          <span className={rowIcon}>
+            <Archive className="size-5" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="font-semibold">Arquivadas</span>
+            <span className="text-sm text-muted-foreground">{many(archived)}</span>
+          </span>
+        </button>
+      )}
+      {s && s.folders.length === 0 && !creating && (
+        <p className="py-3 text-sm leading-relaxed text-muted-foreground">Nenhuma pasta ainda. Crie uma com o nome que quiser, como “Gravar em dezembro” ou “Publis”.</p>
+      )}
+    </div>
+  );
+}
+
+// O ⋯ da pasta aberta: escolher o que entra nela, renomear e apagar.
+export function FolderMenu({ folder, pickLabel, onPick, onDelete, onClose }: { folder: Folder; pickLabel: string; onPick: () => void; onDelete: () => void; onClose: () => void }) {
   const [renaming, setRenaming] = useState(false);
+  return (
+    <Folha title={folder.name} summary="Pasta" onClose={onClose}>
+      <div className="flex flex-col gap-1 px-2">
+        <SheetAction
+          onClick={() => {
+            onClose();
+            onPick();
+          }}
+          icon={<ListChecks className="size-5" strokeWidth={1.75} aria-hidden="true" />}
+        >
+          {pickLabel}
+        </SheetAction>
+        {renaming ? (
+          <div className="py-1">
+            <NameField
+              label={`Novo nome da pasta ${folder.name}`}
+              initial={folder.name}
+              action="Salvar"
+              onCancel={() => setRenaming(false)}
+              onDone={async (name) => {
+                const why = await renameFolder(folder.id, name);
+                if (!why) onClose();
+                return why;
+              }}
+            />
+          </div>
+        ) : (
+          <SheetAction onClick={() => setRenaming(true)} icon={<Pencil className="size-5" strokeWidth={1.75} aria-hidden="true" />}>
+            Renomear pasta
+          </SheetAction>
+        )}
+        <SheetAction
+          danger
+          onClick={() => {
+            onClose();
+            onDelete();
+          }}
+          icon={<Trash2 className="size-5" strokeWidth={1.75} aria-hidden="true" />}
+        >
+          Apagar pasta
+        </SheetAction>
+      </div>
+    </Folha>
+  );
+}
+
+// Apagar a pasta, com a pergunta antes. Devolve se apagou.
+export function useDeleteFolder() {
   const { confirm, sheet } = useConfirm();
-  const folders = s?.folders ?? [];
-  const picked = typeof value === "object" ? folders.find((f) => f.id === value.folder) : undefined;
-
-  // A pasta escolhida foi apagada: volta para Todas.
-  useEffect(() => {
-    if (s && typeof value === "object" && !picked) onChange("todas");
-  }, [s, value, picked, onChange]);
-
-  async function removeFolder(folder: Folder) {
+  const remove = async (folder: Folder) => {
     const ok = await confirm({
       title: `Apagar a pasta “${folder.name}”?`,
       text: "Só a pasta some. O que estava nela continua em Todas.",
       action: "Apagar pasta",
       danger: true,
     });
-    if (ok && (await deleteFolder(folder.id))) onChange("todas");
+    return ok && (await deleteFolder(folder.id));
+  };
+  return { remove, sheet };
+}
+
+// Deixa na pasta exatamente as escolhidas entre `among` (o que a lista mostrava). O resto da pasta não muda.
+export async function setFolderMembers(kind: FolderKind, folderId: string, wanted: string[], among: string[]): Promise<boolean> {
+  const column = kind === "ideia" ? "saved_idea_id" : "video_id";
+  const current = (state?.items ?? []).filter((i) => i.folder_id === folderId).map((i) => itemKey(kind, i)).filter((id): id is string => Boolean(id));
+  const add = wanted.filter((id) => !current.includes(id));
+  const remove = current.filter((id) => among.includes(id) && !wanted.includes(id));
+  if (add.length && !(await addAllToFolder(kind, add, folderId))) return false;
+  if (remove.length) {
+    const { error } = await createClient().from("folder_items").delete().eq("folder_id", folderId).in(column, remove);
+    if (error) return false;
+    set({ folders: state?.folders ?? [], items: (state?.items ?? []).filter((i) => !(i.folder_id === folderId && remove.includes(itemKey(kind, i) ?? ""))) });
+  }
+  return true;
+}
+
+// Escolher várias de uma vez para a pasta: marca e desmarca, e Pronto guarda.
+export function PickSheet({
+  kind,
+  folder,
+  title,
+  items,
+  onClose,
+}: {
+  kind: FolderKind;
+  folder: Folder;
+  title: string; // "Escolher ideias"
+  items: { id: string; title: string; detail?: string }[];
+  onClose: () => void;
+}) {
+  const s = useFolders();
+  const [picked, setPicked] = useState<string[]>(() => items.filter((i) => foldersOf(kind, i.id, s?.items ?? []).includes(folder.id)).map((i) => i.id));
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const shown = items.filter((i) => matchesSearch(query, i.title, i.detail));
+
+  async function done() {
+    setBusy(true);
+    const ok = await setFolderMembers(kind, folder.id, picked, items.map((i) => i.id));
+    setBusy(false);
+    if (ok) onClose();
+    else setError("Não deu para guardar. Tente de novo.");
   }
 
-  const option = (f: FolderFilter, text: string, n?: number, key?: string) => (
-    <button key={key ?? text} type="button" aria-pressed={same(value, f)} onClick={() => onChange(f)} className={cn(chip, same(value, f) && chipOn)}>
-      {text}
-      {n !== undefined && <span className={cn("font-mono text-xs", same(value, f) ? "text-background/70" : "text-muted-foreground")}>{n}</span>}
-    </button>
-  );
-
   return (
-    <div className="flex flex-col gap-2">
-      {sheet}
-      <div role="group" aria-label={label} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-        {option("todas", "Todas", total)}
-        {folders.map((f) => option({ folder: f.id }, f.name, counts.get(f.id) ?? 0, f.id))}
-        {!creating && (
-          <button type="button" onClick={() => setCreating(true)} className={cn(chip, "border-dashed text-muted-foreground")}>
-            <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
-            Nova pasta
-          </button>
+    <Folha title={title} summary={folder.name} onClose={onClose}>
+      <div className="flex flex-col gap-2 px-2">
+        {items.length > 6 && <SearchField label="Buscar" value={query} onChange={setQuery} />}
+        {items.length === 0 && <p className="px-2 text-sm text-muted-foreground">Nada para escolher ainda.</p>}
+        <div className="flex flex-col">
+          {shown.map((i) => {
+            const on = picked.includes(i.id);
+            return (
+              <button
+                key={i.id}
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                onClick={() => setPicked((list) => (on ? list.filter((x) => x !== i.id) : [...list, i.id]))}
+                className="flex min-h-14 items-center gap-3 rounded-xl px-2 text-left"
+              >
+                <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border-2", on ? "border-foreground bg-foreground text-background" : "border-input")}>
+                  {on && <Check className="size-4" strokeWidth={2.5} aria-hidden="true" />}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-[15px] font-semibold">{i.title}</span>
+                  {i.detail && <span className="truncate text-sm text-muted-foreground">{i.detail}</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {error && (
+          <p role="alert" className="px-2 text-sm text-destructive">
+            {error}
+          </p>
         )}
-        {archived !== undefined && archived > 0 && option("arquivadas", "Arquivadas", archived)}
+        <button type="button" onClick={done} disabled={busy} className="sticky bottom-0 mt-2 min-h-12 rounded-full bg-primary font-bold text-primary-foreground disabled:opacity-40">
+          {busy ? "Guardando…" : picked.length === 1 ? "Pronto: 1 escolhida" : `Pronto: ${picked.length} escolhidas`}
+        </button>
       </div>
+    </Folha>
+  );
+}
 
-      {creating && (
-        <NameField
-          label="Nome da pasta nova"
-          action="Criar"
-          onCancel={() => setCreating(false)}
-          onDone={async (name) => {
-            const r = await createFolder(name);
-            if (typeof r === "string") return r;
-            setCreating(false);
-            onChange({ folder: r.id });
-            return null;
-          }}
-        />
-      )}
-
-      {picked && !creating && (
-        renaming ? (
-          <NameField
-            label={`Novo nome da pasta ${picked.name}`}
-            initial={picked.name}
-            action="Salvar"
-            onCancel={() => setRenaming(false)}
-            onDone={async (name) => {
-              const why = await renameFolder(picked.id, name);
-              if (!why) setRenaming(false);
-              return why;
-            }}
-          />
-        ) : (
-          <div className="flex items-center gap-4 px-1">
-            <button type="button" onClick={() => setRenaming(true)} className="min-h-11 text-sm font-semibold underline">
-              Renomear pasta
-            </button>
-            <button type="button" onClick={() => removeFolder(picked)} className="min-h-11 text-sm font-semibold text-muted-foreground underline">
-              Apagar pasta
-            </button>
-          </div>
-        )
-      )}
-    </div>
+// A seta de voltar de dentro da pasta ou do arquivo: volta para a lista de pastas.
+export function BackToFolders({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label="Voltar para as pastas" className="-ml-3 flex size-11 items-center justify-center">
+      <ChevronLeft className="size-6" strokeWidth={1.75} aria-hidden="true" />
+    </button>
   );
 }
 
