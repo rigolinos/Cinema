@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 const PULL = 70; // px de arrasto que contam como gesto
 const OUT_MS = 240;
 
-export function Folha({ title, summary, onClose, children }: { title: string; summary?: string; onClose: () => void; children: React.ReactNode }) {
+// focusTitle=false: quem abre já põe o cursor num campo (escrever uma ideia), e a folha não tira de lá.
+export function Folha({ title, summary, onClose, focusTitle = true, children }: { title: string; summary?: string; onClose: () => void; focusTitle?: boolean; children: React.ReactNode }) {
   const [full, setFull] = useState(false);
   const [drag, setDrag] = useState<number | null>(null); // px puxados (positivo = para baixo) enquanto o dedo está na alça
   const [leaving, setLeaving] = useState(false);
@@ -19,8 +20,8 @@ export function Folha({ title, summary, onClose, children }: { title: string; su
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    heading.current?.focus();
-  }, []);
+    if (focusTitle) heading.current?.focus();
+  }, [focusTitle]);
 
   // Desce deslizando e só então avisa quem abriu.
   function close() {

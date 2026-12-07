@@ -50,7 +50,8 @@ await p.route("**/api/notas", async (route) => {
 const texto = "IDEIAS PRA GRAVAR\n12/11\ngato derrubando tudo da mesa enqto eu gravo\ne no final ele olha pra camera tipo e dai\nvizinho tocando bateria 7 da manha\nfeito\nMercado:\neu com lista de 3 coisas e saio com 40";
 
 await p.goto(`${APP}/ideias/guardadas`, { waitUntil: "networkidle" });
-await p.getByRole("button", { name: "Colar várias do bloco de notas" }).click();
+await p.getByRole("button", { name: "Guardar uma ideia" }).click();
+await p.getByRole("dialog").getByRole("button", { name: "Colar do bloco de notas" }).click();
 await p.getByLabel("Suas anotações").fill(texto);
 check("avisa que o texto passa pela IA", (await p.getByText("O texto passa pela IA só para separar as ideias").count()) === 1);
 await p.getByRole("button", { name: "Separar as ideias" }).click();

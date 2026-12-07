@@ -1,16 +1,34 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArchiveRestore, BookmarkMinus, ClipboardPaste, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Archive, ArchiveRestore, BookmarkMinus, ChevronLeft, ClipboardPaste, FolderPlus, MoreHorizontal, PenLine, Plus, Trash2 } from "lucide-react";
 import { ColarNotas } from "@/components/gravai/colar-notas";
 import { Explain } from "@/components/gravai/explain";
 import { useConfirm } from "@/components/gravai/confirm";
 import { archiveSavedIdea, deleteOwnIdea, saveOwnIdea, updateSavedIdea, useSavedIdeas, type SavedIdea } from "@/components/gravai/guardar";
 import { OpenVideoLink, UseIdeaButton } from "@/components/gravai/idea-action";
 import { StartSheet } from "@/components/gravai/ideias-quinzena";
-import { FolderBar, FolderSheet, SearchField, SheetAction, toggleInFolder, useFolderNames, useFolders } from "@/components/gravai/pastas";
+import {
+  BackToFolders,
+  FolderList,
+  FolderMenu,
+  FolderSheet,
+  LibraryChips,
+  LibraryIcon,
+  LibraryTop,
+  PickSheet,
+  SheetAction,
+  toggleInFolder,
+  useDeleteFolder,
+  useFolderNames,
+  useFolders,
+  type LibraryView,
+} from "@/components/gravai/pastas";
+import { Folha } from "@/components/gravai/folha";
+import { BackLink } from "@/components/gravai/voltar";
 import { createClient } from "@/lib/supabase/client";
-import { folderCounts, foldersOf, matchesSearch, type FolderFilter } from "@/lib/pastas";
+import { folderCounts, foldersOf, matchesSearch } from "@/lib/pastas";
 import type { QuickStart } from "@/lib/quinzena";
 
 async function startFromSaved(idea: SavedIdea, answers: QuickStart): Promise<string | null> {
@@ -29,19 +47,13 @@ const box = "w-full rounded-xl border border-input bg-card px-3.5 py-3 text-base
 const line = "w-full border-b border-input bg-transparent pb-1 text-base leading-relaxed outline-none focus:border-foreground";
 
 // Anotar rápido, como no bloco de notas: o título é opcional, a ideia é o que importa.
-// Com uma pasta aberta, a ideia nova já entra nela.
+// Fica numa folha aberta pelo +; com uma pasta aberta, a ideia nova já entra nela.
+// Depois de guardar, a folha continua aberta para a próxima.
 function OwnIdeaForm({ folder }: { folder?: { id: string; name: string } }) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [pasting, setPasting] = useState(false);
-  const ideaBox = useRef<HTMLTextAreaElement | null>(null);
-
-  // Vindo de "Anotar uma ideia" no Início, o cursor já está na ideia.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("anotar")) ideaBox.current?.focus();
-  }, []);
 
   async function keep() {
     setBusy(true);
@@ -53,18 +65,32 @@ function OwnIdeaForm({ folder }: { folder?: { id: string; name: string } }) {
       setTitle("");
       setText("");
     }
-    setNote(idea ? (folder ? `Guardada em ${folder.name}` : "Guardada") : "Não deu para guardar. Tente de novo.");
+    setNote(idea ? (folder ? `Guardada em ${folder.name}. Pode escrever a próxima.` : "Guardada. Pode escrever a próxima.") : "Não deu para guardar. Tente de novo.");
   }
 
   return (
     <form
-      className="flex flex-col gap-3 rounded-2xl border border-border p-4"
+      className="flex flex-col gap-3 px-2"
       onSubmit={(e) => {
         e.preventDefault();
         keep();
       }}
     >
-      <h2 className="font-bold">Guardar uma ideia minha</h2>
+      <label className="flex flex-col gap-1.5">
+        <span className="text-sm font-semibold">Sua ideia</span>
+        <textarea
+          autoFocus
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setNote(null);
+          }}
+          rows={4}
+          maxLength={1500}
+          placeholder="O que acontece, quem aparece, como termina"
+          className={`${box} resize-none`}
+        />
+      </label>
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold">
           Título <span className="font-normal text-muted-foreground">(opcional)</span>
@@ -80,21 +106,6 @@ function OwnIdeaForm({ folder }: { folder?: { id: string; name: string } }) {
           className={box}
         />
       </label>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-semibold">Sua ideia</span>
-        <textarea
-          ref={ideaBox}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setNote(null);
-          }}
-          rows={3}
-          maxLength={1500}
-          placeholder="O que acontece, quem aparece, como termina"
-          className={`${box} resize-none`}
-        />
-      </label>
       <button type="submit" disabled={busy || text.trim().length < 8} className="min-h-12 rounded-full bg-primary font-bold text-primary-foreground disabled:opacity-40">
         {busy ? "Guardando…" : "Guardar"}
       </button>
@@ -103,12 +114,6 @@ function OwnIdeaForm({ folder }: { folder?: { id: string; name: string } }) {
           {note}
         </p>
       )}
-      {/* Muitas ideias anotadas no celular: cola tudo de uma vez. */}
-      <button type="button" onClick={() => setPasting(true)} className="flex min-h-11 items-center gap-2 self-start text-sm font-semibold underline">
-        <ClipboardPaste className="size-4" strokeWidth={1.75} aria-hidden="true" />
-        Colar várias do bloco de notas
-      </button>
-      {pasting && <ColarNotas folderId={folder?.id} onClose={() => setPasting(false)} />}
     </form>
   );
 }
@@ -243,27 +248,34 @@ function IdeaCard({ idea, onUse, onRemove }: { idea: SavedIdea; onUse: () => voi
 }
 
 // Ideias: as que a pessoa guardou com o marcador e as que ela mesma escreveu.
-// Com muitas ideias, a busca e as pastas ajudam a achar; o arquivo tira da frente sem apagar.
+// Como a biblioteca do Spotify: no topo, a lupa e o + (escrever, colar, nova pasta); embaixo, Todas ou Pastas.
+// Uma pasta abre como página, com o ⋯ para escolher ideias, renomear e apagar. O arquivo é a última linha das pastas.
 export function IdeiasGuardadas() {
   const { confirm, sheet } = useConfirm();
+  const { remove: removeFolder, sheet: folderSheet } = useDeleteFolder();
   const saved = useSavedIdeas();
   const folders = useFolders();
   const [platforms, setPlatforms] = useState<string[]>([]);
   const [picked, setPicked] = useState<SavedIdea | null>(null);
   const [query, setQuery] = useState("");
-  const [chosenFilter, setFilter] = useState<FolderFilter>("todas");
-  const onFilter = useCallback((f: FolderFilter) => setFilter(f), []);
+  const [chosenView, setView] = useState<LibraryView>({ at: "todas" });
+  // Vindo de "Anotar uma ideia" no Início (?anotar=1), já abre para escrever.
+  const anotar = useSearchParams().has("anotar");
+  const [open, setOpen] = useState<null | "mais" | "escrever" | "colar" | "menu" | "escolher">(anotar ? "escrever" : null);
+  const [creating, setCreating] = useState(false);
 
   const active = useMemo(() => (saved ?? []).filter((i) => !i.archived_at), [saved]);
   const archived = (saved ?? []).length - active.length;
-  // Tirou a última do arquivo: volta para Todas.
-  const filter = chosenFilter === "arquivadas" && archived === 0 ? "todas" : chosenFilter;
+  const folder = chosenView.at === "pasta" ? folders?.folders.find((f) => f.id === chosenView.id) : undefined;
+  // A pasta aberta foi apagada, ou o arquivo ficou vazio: volta para a lista de pastas.
+  const view: LibraryView = (chosenView.at === "pasta" && folders && !folder) || (chosenView.at === "arquivadas" && archived === 0) ? { at: "pastas" } : chosenView;
   const counts = useMemo(() => folderCounts("ideia", folders?.items ?? [], new Set(active.map((i) => i.id))), [folders, active]);
-  const openFolder = typeof filter === "object" ? folders?.folders.find((f) => f.id === filter.folder) : undefined;
-  const shown = (filter === "arquivadas" ? (saved ?? []).filter((i) => i.archived_at) : active)
-    .filter((i) => typeof filter !== "object" || foldersOf("ideia", i.id, folders?.items ?? []).includes(filter.folder))
+  const searching = query.trim() !== "";
+  // Buscando na lista de pastas, a busca olha todas as ideias.
+  const listing = view.at !== "pastas" || searching;
+  const shown = (view.at === "arquivadas" ? (saved ?? []).filter((i) => i.archived_at) : active)
+    .filter((i) => view.at !== "pasta" || foldersOf("ideia", i.id, folders?.items ?? []).includes(view.id))
     .filter((i) => matchesSearch(query, i.title, i.brief, i.situation, i.hook, i.payoff));
-
 
   useEffect(() => {
     createClient()
@@ -273,7 +285,6 @@ export function IdeiasGuardadas() {
       .then(({ data }) => setPlatforms(data?.platforms ?? []));
   }, []);
 
-  if (saved === null) return <p className="label-set text-muted-foreground">Carregando…</p>;
   async function remove(idea: SavedIdea) {
     const own = idea.source === "pessoa";
     const ok = await confirm(
@@ -284,34 +295,120 @@ export function IdeiasGuardadas() {
     if (ok) await deleteOwnIdea(idea);
   }
 
-  const emptyText = query.trim()
-    ? `Nenhuma ideia com “${query.trim()}”${openFolder ? ` em ${openFolder.name}` : ""}.`
-    : openFolder
-      ? "Nada nesta pasta ainda. No ⋯ de uma ideia, marque esta pasta."
+  const goTo = (v: LibraryView) => {
+    setView(v);
+    setQuery("");
+    setCreating(false);
+  };
+  const inside = view.at === "pasta" || view.at === "arquivadas";
+  const icon = "size-5";
+
+  const emptyText = searching
+    ? `Nenhuma ideia com “${query.trim()}”${folder ? ` em ${folder.name}` : ""}.`
+    : saved && saved.length === 0
+      ? "Nenhuma ideia guardada ainda. Toque no + para escrever a sua, ou no marcador de uma ideia sugerida."
       : "Nenhuma ideia aqui.";
 
   return (
-    <section aria-label="Ideias guardadas" className="flex flex-col gap-2.5">
+    <section aria-label="Ideias guardadas" className="flex flex-col gap-4">
       {sheet}
-      {/* O formulário fica sempre no mesmo lugar: a primeira ideia guardada não pode fechar a colagem aberta. */}
-      <OwnIdeaForm folder={openFolder} />
-      {saved.length === 0 ? (
-        <p className="mt-2 rounded-2xl bg-card p-4 text-sm leading-relaxed text-muted-foreground">
-          Nenhuma ideia guardada ainda. Escreva a sua aqui em cima ou toque no marcador de uma ideia sugerida.
-        </p>
-      ) : (
-        <>
-          <div className="mt-2 flex flex-col gap-2.5">
-            <SearchField label="Buscar nas ideias" value={query} onChange={setQuery} />
-            <FolderBar label="Pastas das ideias" value={filter} onChange={onFilter} total={active.length} counts={counts} archived={archived} />
-          </div>
-          {filter === "arquivadas" && <h2 className="label-set text-muted-foreground">Arquivo</h2>}
-          {shown.length === 0 && <p className="rounded-2xl bg-card p-4 text-sm leading-relaxed text-muted-foreground">{emptyText}</p>}
-        </>
+      {folderSheet}
+      <LibraryTop
+        eyebrow={view.at === "pasta" ? "Pasta" : "Ideias"}
+        title={folder?.name ?? (view.at === "arquivadas" ? "Arquivadas" : "Guardadas")}
+        back={
+          inside ? (
+            <BackToFolders onClick={() => goTo({ at: "pastas" })} />
+          ) : (
+            <BackLink href="/novo" className="-ml-3 flex size-11 items-center justify-center">
+              <ChevronLeft className="size-6" strokeWidth={1.75} aria-hidden="true" />
+            </BackLink>
+          )
+        }
+        search={{ label: folder ? `Buscar em ${folder.name}` : "Buscar nas ideias", value: query, onChange: setQuery }}
+      >
+        {view.at !== "arquivadas" && (
+          <LibraryIcon label={folder ? `Guardar uma ideia em ${folder.name}` : "Guardar uma ideia"} onClick={() => setOpen("mais")}>
+            <Plus className={icon} strokeWidth={1.75} aria-hidden="true" />
+          </LibraryIcon>
+        )}
+        {folder && (
+          <LibraryIcon label={`Opções da pasta ${folder.name}`} onClick={() => setOpen("menu")}>
+            <MoreHorizontal className={icon} strokeWidth={1.75} aria-hidden="true" />
+          </LibraryIcon>
+        )}
+      </LibraryTop>
+
+      {saved === null && <p className="label-set text-muted-foreground">Carregando…</p>}
+
+      {saved && !inside && (
+        <LibraryChips all="Todas" total={active.length} folders={folders?.folders.length ?? 0} view={view.at === "pastas" ? "pastas" : "todas"} onChange={(v) => goTo({ at: v })} />
       )}
-      {shown.map((idea) => (
-        <IdeaCard key={idea.id} idea={idea} onUse={() => setPicked(idea)} onRemove={() => remove(idea)} />
-      ))}
+
+      {saved && !listing && <FolderList unit={["ideia", "ideias"]} counts={counts} onOpen={goTo} creating={creating} onCreating={setCreating} archived={archived} />}
+
+      {saved && listing && shown.length === 0 && (
+        <div className="flex flex-col items-start gap-3 rounded-2xl bg-card p-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">{folder && !searching ? "Nada nesta pasta ainda." : emptyText}</p>
+          {folder && !searching && active.length > 0 && (
+            <button type="button" onClick={() => setOpen("escolher")} className="min-h-11 rounded-full border border-foreground px-5 text-sm font-bold">
+              Escolher ideias
+            </button>
+          )}
+        </div>
+      )}
+      {listing && shown.map((idea) => <IdeaCard key={idea.id} idea={idea} onUse={() => setPicked(idea)} onRemove={() => remove(idea)} />)}
+
+      {open === "mais" && (
+        <Folha title={folder ? `Guardar em ${folder.name}` : "Guardar"} onClose={() => setOpen(null)}>
+          <div className="flex flex-col gap-1 px-2">
+            <SheetAction onClick={() => setOpen("escrever")} icon={<PenLine className={icon} strokeWidth={1.75} aria-hidden="true" />}>
+              Escrever uma ideia
+            </SheetAction>
+            <SheetAction onClick={() => setOpen("colar")} icon={<ClipboardPaste className={icon} strokeWidth={1.75} aria-hidden="true" />}>
+              Colar do bloco de notas
+            </SheetAction>
+            {!folder && (
+              <SheetAction
+                onClick={() => {
+                  setOpen(null);
+                  goTo({ at: "pastas" });
+                  setCreating(true);
+                }}
+                icon={<FolderPlus className={icon} strokeWidth={1.75} aria-hidden="true" />}
+              >
+                Nova pasta
+              </SheetAction>
+            )}
+          </div>
+        </Folha>
+      )}
+      {open === "escrever" && (
+        <Folha title={folder ? `Escrever em ${folder.name}` : "Escrever uma ideia"} focusTitle={false} onClose={() => setOpen(null)}>
+          <OwnIdeaForm folder={folder} />
+        </Folha>
+      )}
+      {open === "colar" && <ColarNotas folderId={folder?.id} onClose={() => setOpen(null)} />}
+      {open === "menu" && folder && (
+        <FolderMenu
+          folder={folder}
+          pickLabel="Escolher ideias"
+          onPick={() => setOpen("escolher")}
+          onDelete={async () => {
+            if (await removeFolder(folder)) goTo({ at: "pastas" });
+          }}
+          onClose={() => setOpen((o) => (o === "menu" ? null : o))}
+        />
+      )}
+      {open === "escolher" && folder && (
+        <PickSheet
+          kind="ideia"
+          folder={folder}
+          title="Escolher ideias"
+          items={active.map((i) => ({ id: i.id, title: i.title, detail: (i.source === "pessoa" && i.brief) || i.situation || i.hook }))}
+          onClose={() => setOpen(null)}
+        />
+      )}
       {picked && <StartSheet idea={picked} platforms={platforms} onStart={(a) => startFromSaved(picked, a)} onClose={() => setPicked(null)} />}
     </section>
   );
