@@ -6,6 +6,7 @@ import { tidyIdeas } from "@/lib/qualidade";
 import { radarSince } from "@/lib/radar";
 import { normalizeIdeas, videoPlatforms, type Objective, type Platform, type Resource } from "@/lib/ideas";
 import { memoryLines } from "@/lib/memoria";
+import { JEITO_COLUMNS, jeitoFromRow } from "@/lib/jeito";
 import { completeItems } from "@/lib/stream-json";
 import { ideasRequest } from "@/lib/prompts/montagem";
 import { castTag } from "@/lib/prompts/tarefas";
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
 
   const [{ data: video }, { data: profile }, { data: previous }, { data: memory }, { data: people }] = await Promise.all([
     supabase.from("videos").select("id, objective, platform, platforms, duration_s, resources, brief").eq("id", videoId).maybeSingle(),
-    supabase.from("creator_profiles").select("niche, product, product_edge, display_name").maybeSingle(),
+    supabase.from("creator_profiles").select(`niche, product, product_edge, display_name, ${JEITO_COLUMNS}`).maybeSingle(),
     supabase.from("video_ideas").select("title, round").eq("video_id", videoId).order("round", { ascending: false }),
     supabase.from("creator_memory").select("items").maybeSingle(),
     supabase.from("video_people").select("name, role, roles").eq("video_id", videoId).order("created_at"),
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
       resources: (video.resources ?? []) as Resource[],
       brief: video.brief ?? "",
     },
-    person: { niche: profile.niche, product: profile.product, edge: profile.product_edge, memory: memoryLines(memory?.items) },
+    person: { niche: profile.niche, product: profile.product, edge: profile.product_edge, memory: memoryLines(memory?.items), jeito: jeitoFromRow(profile) },
     cast: castTag(profile.display_name, people ?? []),
     ask,
     like,

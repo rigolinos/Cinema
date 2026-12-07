@@ -7,6 +7,7 @@ import { draftProblems, normalizePoints, storyProblems } from "@/lib/qualidade";
 import { videoPlatforms, type Objective, type Resource } from "@/lib/ideas";
 import { assembleFromReading, faithful, normalizeReading, readingAsSegments, readingLines, readingSegments, type Reading } from "@/lib/leitura";
 import { memoryLines } from "@/lib/memoria";
+import { JEITO_COLUMNS, jeitoFromRow, likesHumor } from "@/lib/jeito";
 import { PASTE_MAX_CHARS, assembleBlocks, fallbackBlocks, scriptFacts, segmentScript, segmentsText } from "@/lib/organizar";
 import { context, tag, usesHumor } from "@/lib/prompts/base";
 import { draftRequest, storyRequest } from "@/lib/prompts/montagem";
@@ -52,7 +53,7 @@ export async function POST(request: NextRequest) {
 
   const [{ data: video }, { data: profile }, { data: current }, { data: memory }, { data: people }] = await Promise.all([
     supabase.from("videos").select("*").eq("id", videoId).maybeSingle(),
-    supabase.from("creator_profiles").select("niche, product, product_edge, display_name").maybeSingle(),
+    supabase.from("creator_profiles").select(`niche, product, product_edge, display_name, ${JEITO_COLUMNS}`).maybeSingle(),
     supabase.from("script_blocks").select("*").eq("video_id", videoId).order("position"),
     supabase.from("creator_memory").select("items").maybeSingle(),
     supabase.from("video_people").select("name, role, roles").eq("video_id", videoId).order("created_at"),
@@ -72,7 +73,8 @@ export async function POST(request: NextRequest) {
   const objective = (v.objective ?? "crescer") as Objective;
   const log = aiLog(supabase);
   const memoryText = memoryLines(memory?.items);
-  const humor = usesHumor({ objective, texts: [profile?.niche, v.brief, ask, ...memoryText] });
+  const jeito = jeitoFromRow(profile);
+  const humor = usesHumor({ objective, texts: [likesHumor(jeito) ? "humor" : null, profile?.niche, v.brief, ask, ...memoryText] });
   const cast = castTag(profile?.display_name, people ?? []);
   // Para o acabamento do que a IA escreve: os nomes com maiúscula e quem é o "você" das ações.
   const eu = (people ?? []).find((p) => p.role === "eu");
@@ -87,7 +89,7 @@ export async function POST(request: NextRequest) {
     cast,
     videoTag({ objective, platforms: videoPlatforms(v), durationS: v.duration_s, resources: (v.resources ?? []) as Resource[] }),
     productTag(objective, { product: profile?.product, edge: profile?.product_edge }),
-    personTag({ niche: profile?.niche, memory: memoryText }),
+    personTag({ niche: profile?.niche, memory: memoryText, jeito }),
     tag("leitura", readingLines(v.script_reading)),
   ];
 
@@ -104,7 +106,7 @@ export async function POST(request: NextRequest) {
       payoff: v.payoff ?? "",
       formatSlug: v.format_slug,
     },
-    person: { niche: profile?.niche ?? null, product: profile?.product, edge: profile?.product_edge, memory: memoryText },
+    person: { niche: profile?.niche ?? null, product: profile?.product, edge: profile?.product_edge, memory: memoryText, jeito },
     cast,
   };
 

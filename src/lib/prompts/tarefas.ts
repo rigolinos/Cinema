@@ -6,6 +6,7 @@ import { FORMATS } from "../formats";
 import { OBJECTIVES, PLATFORMS, RESOURCES, durationLabel, platformsLabel, type Objective, type Platform, type Resource } from "../ideas";
 import { ANGLES, FRAMINGS, MOVEMENTS, type Term } from "../planos";
 import { onCamera } from "../pessoas";
+import { jeitoLines, type Jeito } from "../jeito";
 import { BLOCK_KINDS } from "../roteiro";
 import { buildSystem, line, tag } from "./base";
 
@@ -491,10 +492,12 @@ export function productTag(objective: Objective | null, p: { product?: string | 
   return tag("produto", [line("O que vende", p.product), line("Diferencial", p.edge)]);
 }
 
-export function personTag(p: { niche?: string | null; memory?: string[] }): string {
+export function personTag(p: { niche?: string | null; memory?: string[]; jeito?: Jeito | null }): string {
   const memory = (p.memory ?? []).map((m) => m.trim()).filter(Boolean);
+  const jeito = jeitoLines(p.jeito);
   return tag("a_pessoa", [
     line("Nicho", p.niche),
+    jeito.length ? jeito.join("\n") : null,
     memory.length ? `O que já sabemos (use para personalizar; não repita estas frases):\n${memory.map((m) => `- ${m}`).join("\n")}` : null,
   ]);
 }
