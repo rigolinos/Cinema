@@ -787,6 +787,18 @@ ok(!r.err && r.rows.length === 0, 'ninguém vê as chamadas de outra pessoa');
 r = await as('anon', null, `INSERT INTO public.ai_calls (task, provider, model, attempts, ms) VALUES ('historia', 'groq', 'm', 1, 1)`);
 ok(r.err, 'visitante não registra chamada');
 
+console.log('Jeito da pessoa:');
+r = await as('authenticated', A, `UPDATE public.creator_profiles SET humor_styles = '{ironia,dia_a_dia}', tone = 'leve', audience = 'Mães que trabalham fora', avoid_topics = 'Dieta' RETURNING humor_styles, politics_ok, religion_ok`);
+ok(r.rows?.[0]?.humor_styles?.length === 2 && r.rows[0].politics_ok === false && r.rows[0].religion_ok === false, 'guarda humor, tom e público; política e religião começam de fora' + (r.err ? ': ' + r.err : ''));
+r = await as('authenticated', A, `UPDATE public.creator_profiles SET humor_styles = '{palhaçada}'`);
+ok(r.err, 'só aceita os tipos de humor da lista');
+r = await as('authenticated', A, `UPDATE public.creator_profiles SET tone = 'gritado'`);
+ok(r.err, 'só aceita os tons da lista');
+r = await as('authenticated', A, `UPDATE public.creator_profiles SET audience = repeat('a', 201)`);
+ok(r.err, 'público tem limite de tamanho');
+r = await as('authenticated', B, `UPDATE public.creator_profiles SET politics_ok = true WHERE user_id = $1 RETURNING user_id`, [A]);
+ok(!r.rows?.length, 'ninguém muda o jeito de outra pessoa');
+
 console.log('Cota da IA:');
 let liberadas = 0;
 for (let i = 0; i < 42; i++) {

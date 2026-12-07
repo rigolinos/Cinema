@@ -4,6 +4,7 @@ import { AiError, generateJson, hasAiProvider } from "@/lib/ai";
 import { aiLog } from "@/lib/ai-registro";
 import { normalizeIdeas, platformsLabel, type Objective, type Platform, type Resource } from "@/lib/ideas";
 import { memoryLines } from "@/lib/memoria";
+import { JEITO_COLUMNS, jeitoFromRow, likesHumor } from "@/lib/jeito";
 import { context, line, tag, usesHumor } from "@/lib/prompts/base";
 import { formatsTag, fortnightTask, personTag, seenTag, trendsTag } from "@/lib/prompts/tarefas";
 import { IDEAS_PER_PERIOD, fortnightMix, mixText, periodStart } from "@/lib/quinzena";
@@ -28,7 +29,7 @@ export async function POST() {
   if (readErr) return fail("Não foi possível carregar suas ideias.", 500);
   if (existing && existing.length > 0) return NextResponse.json({ period, ideas: existing });
 
-  const { data: profile } = await supabase.from("creator_profiles").select("niche, platforms").maybeSingle();
+  const { data: profile } = await supabase.from("creator_profiles").select(`niche, platforms, ${JEITO_COLUMNS}`).maybeSingle();
   if (!profile?.niche?.trim()) return fail("Conte sobre o que é o seu perfil para receber ideias.", 400);
 
   if (!hasAiProvider()) return fail("As ideias ainda não estão configuradas no servidor.", 503);
@@ -48,13 +49,14 @@ export async function POST() {
   const mix = fortnightMix(videos.map((v) => v.objective));
   const usual = (videos[0]?.resources ?? ["sozinho", "em_casa"]) as Resource[];
   const memoryText = memoryLines(memory?.items);
+  const jeito = jeitoFromRow(profile);
   const platforms = ((profile.platforms ?? []) as string[]).filter((p): p is Platform => ["reels", "tiktok", "shorts", "youtube"].includes(p));
 
-  const task = fortnightTask({ humor: usesHumor({ objective: mix.main, texts: [profile.niche, ...memoryText] }) });
+  const task = fortnightTask({ humor: usesHumor({ objective: mix.main, texts: [likesHumor(jeito) ? "humor" : null, profile.niche, ...memoryText] }) });
   const prompt = context([
     tag("mistura", [mixText(mix), line("Recursos de sempre", usual.join(", ").replace(/_/g, " "))]),
     tag("video", [line("Plataformas", platformsLabel(platforms.length ? platforms : ["reels", "tiktok"]))]),
-    personTag({ niche: profile.niche, memory: memoryText }),
+    personTag({ niche: profile.niche, memory: memoryText, jeito }),
     seenTag((recent ?? []).map((r) => r.title)),
     trendsTag((radar ?? []) as { title: string; what: string }[]),
     formatsTag(usual),
