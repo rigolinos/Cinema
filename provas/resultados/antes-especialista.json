@@ -1,0 +1,170 @@
+{
+  "rotulo": "antes-especialista",
+  "data": "2026-12-07T16:49:01.710Z",
+  "minutos": 2,
+  "resumo": {
+    "chamadas": 8,
+    "falhas": 4,
+    "problemas": 7,
+    "por_problema": {
+      "ponto_faltando": 1,
+      "fala_inventada": 1,
+      "falhou": 4,
+      "termo_tecnico": 1
+    },
+    "quem_respondeu": {
+      "openai/gpt-oss-120b": 4
+    },
+    "pedidos_feitos": 8,
+    "segundos_por_chamada": 7.6
+  },
+  "casos": [
+    {
+      "id": "alarme-do-carro",
+      "steps": [
+        {
+          "step": "historia",
+          "meta": {
+            "task": "historia",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 4043
+          },
+          "numbers": {
+            "caracteres": 490,
+            "falas_entre_aspas": 0,
+            "pediu_correcao": "sim",
+            "inventado": "61%",
+            "pontos_da_pessoa": "5/5"
+          },
+          "problems": [
+            "ponto_faltando"
+          ],
+          "text": "Lia aperta o controle do carro e fica pensando se travou.\n\nLia pressiona o controle na frente do carro, o carro não se mexe. Ela espera 10 segundos, coça a cabeça, sem saber se travou. Vai para a esquina e pressiona o controle novamente, ainda sem reação. Sai pela porta de casa, aperta o botão outra vez, olha ao redor. Aparece na janela, aperta o controle, e finalmente vai para a cama.\n\nLia, já na cama, aperta o controle pela última vez e o carro finalmente trava, ela suspira aliviada."
+        },
+        {
+          "step": "roteiro",
+          "meta": {
+            "task": "roteiro",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 3429
+          },
+          "numbers": {
+            "cenas": 5,
+            "cenas_com_cabecalho": "5/5",
+            "lugares": 4,
+            "pediu_correcao": "sim",
+            "palavras_de_fala": "17/70",
+            "cenas_com_corte_no_meio": 0,
+            "voce_na_acao": 0,
+            "nome_em_minuscula": 0,
+            "pontos_da_pessoa": "5/5"
+          },
+          "problems": [
+            "fala_inventada"
+          ],
+          "text": "**1. EXT. CARRO – DIA** _Lia aperta o controle do carro, olha para o carro parado, franze a testa._\nLia: Será que travou?\n\n**2. EXT. ESQUINA – DIA** _Lia caminha até a esquina, aperta o controle novamente, o carro não se mexe._\nLia: Ainda nada.\n\n**3. EXT. PORTA DE CASA – DIA** _Lia sai pela porta da frente, aperta o controle, olha ao redor, nada acontece._\nLia: Nem aqui.\n\n**4. INT. QUARTO – NOITE** _Lia abre a janela, aperta o controle, ainda sem reação._\nLia: Cadê a resposta?\n\n**5. INT. QUARTO – NOITE** _Lia deita na cama, aperta o controle pela última vez, o carro trava, ela suspira aliviada._\nLia: Finalmente travou."
+        }
+      ]
+    },
+    {
+      "id": "humor-do-zero",
+      "steps": [
+        {
+          "step": "ideias",
+          "meta": null,
+          "error": "groq indisponível",
+          "numbers": {},
+          "problems": [
+            "falhou"
+          ],
+          "text": ""
+        }
+      ]
+    },
+    {
+      "id": "dupla-na-corrida",
+      "steps": [
+        {
+          "step": "historia",
+          "meta": null,
+          "error": "groq indisponível",
+          "numbers": {},
+          "problems": [
+            "falhou"
+          ],
+          "text": ""
+        }
+      ]
+    },
+    {
+      "id": "bolo-de-pote",
+      "steps": [
+        {
+          "step": "ideias",
+          "meta": {
+            "task": "ideias",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 9240
+          },
+          "numbers": {
+            "ideias": 5,
+            "sem_final": 0,
+            "com_pov": 0
+          },
+          "problems": [],
+          "text": "1. **Do pote ao sorriso**\n   Lia mostra um pote vazio e, em seguida, o bolo de pote recém‑feito, ainda quente, revelando o resultado final.\n   Termina: Peça agora pelo direct e receba o bolo fresquinho no mesmo dia\n2. **Bolo de pote em 30s**\n   Lia prepara rapidamente um bolo de pote, camada por camada, explicando que tudo é feito no dia da entrega.\n   Termina: Encomende pelo link na bio e receba esse sabor sem conservantes\n3. **Bolo de pote não tem conservante?**\n   Lia desmonta o mito de que pot cakes precisam de conservantes, mostrando o bolo recém‑feito e explicando o diferencial.\n   Termina: Garanta o seu, peça no direct e prove a diferença\n4. **Dentro do meu pote**\n   Lia leva a câmera pela cozinha, mostrando ingredientes, mistura e vedação do pote, tudo no mesmo dia.\n   Termina: Peça já, direct ou link na bio, e receba hoje\n5. **Desafio: 5 minutos, bolo pronto**\n   Lia aceita o desafio de montar um bolo de pote em cinco minutos, mostrando a rapidez sem perder qualidade.\n   Termina: Se gostou, pede o seu no direct, fresquinho sem conservante"
+        },
+        {
+          "step": "historia",
+          "meta": {
+            "task": "historia",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 13856
+          },
+          "numbers": {
+            "caracteres": 685,
+            "falas_entre_aspas": 2,
+            "pediu_correcao": "sim"
+          },
+          "problems": [
+            "termo_tecnico"
+          ],
+          "text": "Já viu um bolo de pote que ainda cheira a forno?\n\nLia segura o pote recém‑saído do forno, cheira e exclama a frase de abertura. Ela vira a câmera, mostra um pote vazio e, como detetive, esfrega o nariz dizendo \"Cheiro de mistério aqui\". Abre o pote como se fosse uma caverna, coloca o bolo quente dentro e, ao fechar, levanta o pote como se fosse um baú de tesouro. Um rápido corte mostra o bolo sendo preenchido, a tampa fechando com um gesto de mágica e a palavra \"Abracadabra, bolo pronto!\". Lia dá uma mordida no bolo, sorri e aponta para a tela, convidando a mandar direct para receber o bolo no mesmo dia.\n\nManda um direct agora e garante seu bolo fresquinho entregue ainda hoje."
+        },
+        {
+          "step": "roteiro",
+          "meta": null,
+          "error": "groq indisponível",
+          "numbers": {},
+          "problems": [
+            "falhou"
+          ],
+          "text": ""
+        }
+      ]
+    },
+    {
+      "id": "pao-sem-maquina",
+      "steps": [
+        {
+          "step": "ideias",
+          "meta": null,
+          "error": "groq indisponível",
+          "numbers": {},
+          "problems": [
+            "falhou"
+          ],
+          "text": ""
+        }
+      ]
+    }
+  ]
+}

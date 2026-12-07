@@ -322,7 +322,8 @@ export function dropNearDuplicates<T extends Pick<Shot, "block_id" | "framing" |
   return kept;
 }
 
-// Confere a decupagem da IA: só blocos que existem, valores válidos, no máximo `max` planos
+// Confere a decupagem da IA: só blocos que existem (número além do último fica no último: a IA às vezes conta
+// os planos em vez dos blocos, e esses planos são do fim do roteiro), valores válidos, no máximo `max` planos
 // (todo bloco garante pelo menos um), e nada de câmera andando para quem grava sozinho.
 export function normalizeShots(
   raw: unknown,
@@ -334,7 +335,8 @@ export function normalizeShots(
   const all: Omit<Shot, "position">[] = [];
   for (const item of items) {
     const s = (item ?? {}) as Record<string, unknown>;
-    const block = blockIds[Math.round(Number(s.block)) - 1];
+    const n = Math.round(Number(s.block));
+    const block = n > blockIds.length ? blockIds[blockIds.length - 1] : blockIds[n - 1];
     if (!block) continue;
     const movement = pick<Movement>(s.movement, MOVEMENTS, "parado");
     all.push({
@@ -343,7 +345,7 @@ export function normalizeShots(
       angle: pick(s.angle, ANGLES, "altura_olhos"),
       movement: opts.solo && movement === "acompanhando" ? "parado" : movement,
       orientation: s.orientation === "horizontal" || s.orientation === "vertical" ? s.orientation : opts.orientation,
-      description: clip(s.description, 300),
+      description: clip(s.description, 600),
       location: clip(s.location, 80),
       wardrobe: clip(s.wardrobe, 80),
       why: clip(s.why, 300),

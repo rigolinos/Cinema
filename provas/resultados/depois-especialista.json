@@ -1,0 +1,180 @@
+{
+  "rotulo": "depois-especialista",
+  "data": "2026-12-07T17:00:38.221Z",
+  "minutos": 4,
+  "resumo": {
+    "chamadas": 9,
+    "falhas": 4,
+    "problemas": 5,
+    "por_problema": {
+      "falhou": 4,
+      "fala_inventada": 1
+    },
+    "quem_respondeu": {
+      "openai/gpt-oss-120b": 5
+    },
+    "pedidos_feitos": 9,
+    "segundos_por_chamada": 4.3
+  },
+  "casos": [
+    {
+      "id": "alarme-do-carro",
+      "steps": [
+        {
+          "step": "historia",
+          "meta": {
+            "task": "historia-correcao",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 2898
+          },
+          "numbers": {
+            "caracteres": 456,
+            "falas_entre_aspas": 0,
+            "pediu_correcao": "sim",
+            "inventado": "59%",
+            "pontos_da_pessoa": "5/5"
+          },
+          "problems": [],
+          "text": "Lia aperta o controle na frente do carro, esperando travar.\n\nEla aperta o controle na frente do carro e, dez segundos depois, parece não lembrar se travou. Corre até a esquina e pressiona o botão novamente. Sai pela porta de casa e repete o gesto. Aparece na janela, ainda apertando o controle. Por último, já indo dormir, continua pressionando na cama.\n\nNo final, o carro continua parado, mas Lia, na cama, ainda tenta travá‑lo, rindo da própria confusão."
+        },
+        {
+          "step": "roteiro",
+          "meta": null,
+          "error": "groq indisponível",
+          "numbers": {},
+          "problems": [
+            "falhou"
+          ],
+          "text": ""
+        }
+      ]
+    },
+    {
+      "id": "humor-do-zero",
+      "steps": [
+        {
+          "step": "ideias",
+          "meta": null,
+          "error": "groq indisponível",
+          "numbers": {},
+          "problems": [
+            "falhou"
+          ],
+          "text": ""
+        }
+      ]
+    },
+    {
+      "id": "dupla-na-corrida",
+      "steps": [
+        {
+          "step": "historia",
+          "meta": null,
+          "error": "groq indisponível",
+          "numbers": {},
+          "problems": [
+            "falhou"
+          ],
+          "text": ""
+        }
+      ]
+    },
+    {
+      "id": "bolo-de-pote",
+      "steps": [
+        {
+          "step": "ideias",
+          "meta": {
+            "task": "ideias",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 3603
+          },
+          "numbers": {
+            "ideias": 5,
+            "sem_final": 0,
+            "com_pov": 0
+          },
+          "problems": [],
+          "text": "1. **Desafio do Bolo Fresco**\n   Lia recebe um pedido às 17h e mostra todo o preparo até a entrega no mesmo dia, destacando que o bolo é feito na hora, sem conservante.\n   Termina: Peça agora e receba no mesmo dia, sem conservante.\n2. **Antes e Depois: Bolo Artesanal**\n   Lia coloca ao lado um pote de bolo industrial e, em seguida, corta para seu bolo de pote caseiro recém feito, mostrando textura e brilho.\n   Termina: Clique no link e experimente o frescor artesanal.\n3. **Tutorial: Pote Perfeito**\n   Lia ensina passo a passo a montar camadas de massa, recheio e cobertura, finalizando com close no pote pronto.\n   Termina: Adquira meu kit e receba o pote fresco em casa.\n4. **Mito ou Verdade: Duração**\n   Lia responde a pergunta comum sobre a durabilidade do bolo de pote sem conservante, mostrando o pote aberto ao lado da geladeira.\n   Termina: Na verdade, só dura 24h. Peça hoje e aproveite.\n5. **Bastidores da Entrega**\n   Lia mostra o preparo, embalagem e entrega do pote, finalizando com a porta da cliente abrindo e sorrindo ao receber o bolo fresco.\n   Termina: Encomende agora e receba no mesmo dia, direto da cozinha."
+        },
+        {
+          "step": "historia",
+          "meta": null,
+          "error": "groq indisponível",
+          "numbers": {},
+          "problems": [
+            "falhou"
+          ],
+          "text": ""
+        }
+      ]
+    },
+    {
+      "id": "pao-sem-maquina",
+      "steps": [
+        {
+          "step": "ideias",
+          "meta": {
+            "task": "ideias",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 6908
+          },
+          "numbers": {
+            "ideias": 5,
+            "sem_final": 0,
+            "com_pov": 0
+          },
+          "problems": [],
+          "text": "1. **Como acertar a sova do pão**\n   Lia está na cozinha, mostra a massa na bancada e demonstra a técnica de sova com as mãos.\n   Termina: Sove a massa 30 s em círculos, ela dobrará de volume\n2. **3 erros que arruinam o pão**\n   Lia aponta três erros típicos: pouca água, massa fria e forno muito quente.\n   Termina: Use 70 % de água, massa em temperatura ambiente e pré-aqueça o forno a 200°C\n3. **Antes e depois: crosta perfeita**\n   Lia mostra um pão recém‑saído sem crosta e, em seguida, aplica o truque do vapor.\n   Termina: Coloque uma tigela com água no forno nos primeiros 5 min; a crosta ficará dourada e estaladiça\n4. **Mito da fermentação longa**\n   Lia explica que fermentar por 24 h nem sempre melhora o pão e demonstra a alternativa mais rápida.\n   Termina: Para pães rápidos, 4‑6 h de fermentação são suficientes e dão sabor equilibrado\n5. **Desafio: pão em 5 minutos**\n   Lia se propõe a preparar um pão caseiro em apenas cinco minutos, mostrando cada etapa.\n   Termina: Misture farinha, água, fermento e sal; amasse 30 s, deixe crescer 2 min, asse 3 min e terá pão quente"
+        },
+        {
+          "step": "historia",
+          "meta": {
+            "task": "historia",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 3935
+          },
+          "numbers": {
+            "caracteres": 528,
+            "falas_entre_aspas": 0,
+            "pediu_correcao": "não"
+          },
+          "problems": [],
+          "text": "A sova errada deixa o pão pesado – veja como mudar isso em 30 segundos!\n\nLia entra na cozinha segurando a massa pegajosa na bancada. Ela aponta que a massa está muito densa e precisa de sova correta. Coloca as mãos embaixo da massa e começa a girar em círculos, contando até dez. Repete o movimento, aumentando o ritmo, enquanto o volume da massa cresce visivelmente. Corta um pedaço e mostra a textura leve e aerada.\n\nDepois de 30 segundos de sova em círculos, a massa dobrou de volume e ficou macia; agora é só levar ao forno."
+        },
+        {
+          "step": "roteiro",
+          "meta": {
+            "task": "roteiro",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 4187
+          },
+          "numbers": {
+            "cenas": 6,
+            "cenas_com_cabecalho": "6/6",
+            "lugares": 1,
+            "pediu_correcao": "sim",
+            "palavras_de_fala": "72/140",
+            "cenas_com_corte_no_meio": 0,
+            "voce_na_acao": 0,
+            "nome_em_minuscula": 0
+          },
+          "problems": [
+            "fala_inventada"
+          ],
+          "text": "**1. INT. COZINHA – DIA** _Lia entra na cozinha segurando a massa pegajosa e olha para a câmera_\nA sova errada deixa o pão pesado – veja como mudar isso em 30 segundos!\n[na tela] Sova errada = pão pesado\n\n**2. INT. COZINHA – DIA** _Lia coloca as mãos sob a massa e gira em círculos, conta até dez_\nPrimeiro, sove a massa em círculos lentos, contando até dez.\n[na tela] Passo 1: círculos lentos (1‑10)\n\n**3. INT. COZINHA – DIA** _Lia acelera a sova, a massa cresce visivelmente_\nAgora aumente o ritmo, continue girando por mais dez segundos.\n[na tela] Passo 2: aumente o ritmo\n\n**4. INT. COZINHA – DIA** _Lia corta a massa e mostra o interior fofo_\nPor fim, corte um pedaço e veja a textura leve e aerada.\n[na tela] Passo 3: teste a textura\n\n**5. INT. COZINHA – DIA** _Lia exibe a massa inflada e sorri_\nDepois de 30 segundos, a massa dobrou de volume e ficou macia, pronta para o forno.\n[na tela] Resultado: massa dobrada e macia\n\n**6. INT. COZINHA – DIA** _Lia aponta para o botão de seguir_\nCurta, siga e experimente essa sova no seu pão caseiro!\n[na tela] Siga para mais dicas"
+        }
+      ]
+    }
+  ]
+}

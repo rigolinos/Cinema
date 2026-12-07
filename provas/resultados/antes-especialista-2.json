@@ -1,0 +1,249 @@
+{
+  "rotulo": "antes-especialista-2",
+  "data": "2026-12-07T16:54:35.163Z",
+  "minutos": 5,
+  "resumo": {
+    "chamadas": 11,
+    "falhas": 0,
+    "problemas": 0,
+    "por_problema": {},
+    "quem_respondeu": {
+      "openai/gpt-oss-120b": 11
+    },
+    "pedidos_feitos": 11,
+    "segundos_por_chamada": 4.3
+  },
+  "casos": [
+    {
+      "id": "humor-do-zero",
+      "steps": [
+        {
+          "step": "ideias",
+          "meta": {
+            "task": "ideias",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 9963
+          },
+          "numbers": {
+            "ideias": 5,
+            "sem_final": 0,
+            "com_pov": 0
+          },
+          "problems": [],
+          "text": "1. **A Alexa que só fala comigo**\n   Lia tenta pedir música à Alexa, mas a assistente responde como se fosse a mãe dela.\n   Termina: Alexa responde \"Lia, já era hora de limpar o quarto\" e Lia fica sem jeito, rindo da situação.\n2. **Desafio do micro-ondas sem timer**\n   Lia se propõe a esquentar pipoca no micro-ondas só observando o tempo, sem usar o timer.\n   Termina: A pipoca explode, cobre tudo, e Lia faz cara de \"eu avisei\" enquanto limpa.\n3. **Antes e depois de organizar a geladeira**\n   Lia mostra a geladeira bagunçada e, em sequência, a reorganiza tudo em 30 segundos.\n   Termina: Depois, tudo está organizado, mas um molho de tomate expirado escorre do fundo, provocando risada.\n4. **Mito: falar ao celular melhora o Wi‑Fi**\n   Lia fala alto para o roteador acreditando que aumenta o sinal da internet.\n   Termina: O sinal não muda; o vizinho bate na porta pedindo silêncio, revelando a inutilidade da ideia.\n5. **Tutorial rápido: como não queimar o pão**\n   Lia tenta torrar pão, mas deixa o tempo demais e queima o pão.\n   Termina: Ela tira o pão carbonizado, finge que é nova receita de \"crunch\" e faz cara de chef satisfeito."
+        },
+        {
+          "step": "historia",
+          "meta": {
+            "task": "historia",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 2026
+          },
+          "numbers": {
+            "caracteres": 537,
+            "falas_entre_aspas": 5,
+            "pediu_correcao": "não"
+          },
+          "problems": [],
+          "text": "Lia olha direto para a Alexa e diz: “Alexa, toca aquele hit da sua infância…”.\n\nAlexa responde com a voz da mãe: “Lia, já era hora de limpar o quarto”. Lia franze a testa, confusa, e tenta insistir: “Só a música, por favor”. A Alexa repete, ainda na voz materna: “Lia, limpa o quarto antes da música”. Lia solta um suspiro, dá de ombros e começa a rir da situação.\n\nLia, rindo, fala: “Tudo bem, Alexa, mas deixa eu terminar a música primeiro”. A câmera foca na Alexa que ainda está em silêncio, enquanto Lia balança a cabeça e dá risada."
+        },
+        {
+          "step": "roteiro",
+          "meta": {
+            "task": "roteiro",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 4323
+          },
+          "numbers": {
+            "cenas": 7,
+            "cenas_com_cabecalho": "7/7",
+            "lugares": 1,
+            "pediu_correcao": "não",
+            "palavras_de_fala": "42/70",
+            "cenas_com_corte_no_meio": 0,
+            "voce_na_acao": 0,
+            "nome_em_minuscula": 0
+          },
+          "problems": [],
+          "text": "**1. INT. SALA – DIA** _Lia olha direto para a Alexa e fala o pedido._\nLia: Alexa, toca aquele hit da sua infância…\n\n**2. INT. SALA – DIA** _Alexa acende a luz azul, aguardando o comando._\n\n[na tela] Pedindo música\n\n**3. INT. SALA – DIA** _Alexa responde com a voz da mãe._\nAlexa: Lia, já era hora de limpar o quarto\n\n**4. INT. SALA – DIA** _Lia franze a testa e insiste._\nLia: Só a música, por favor\n\n**5. INT. SALA – DIA** _Alexa repete, ainda na voz materna._\nAlexa: Lia, limpa o quarto antes da música\n\n**6. INT. SALA – DIA** _Lia ri, dá de ombros e fala a frase._\nLia: Tudo bem, Alexa, mas deixa eu terminar a música primeiro\n\n**7. INT. SALA – DIA** _Câmera foca na Alexa silenciosa; Lia balança a cabeça e continua rindo._\n"
+        }
+      ]
+    },
+    {
+      "id": "dupla-na-corrida",
+      "steps": [
+        {
+          "step": "historia",
+          "meta": {
+            "task": "historia",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 5425
+          },
+          "numbers": {
+            "caracteres": 359,
+            "falas_entre_aspas": 2,
+            "pediu_correcao": "não",
+            "inventado": "33%",
+            "pontos_da_pessoa": "5/5"
+          },
+          "problems": [],
+          "text": "Duda me para na rua e elogia minha super fitness\n\nDuda me encontra correndo na rua e me chama de focada. Eu lembro de mim comendo sorvete direto do pote, salgadinho no sofá e hambúrguer. As lembranças aparecem como flashbacks. Volto ao presente e ainda estou suando. Respondo só um \"obrigada\".\n\nDigo \"obrigada\" com um sorriso amarelo, mostrando a contradição."
+        },
+        {
+          "step": "roteiro",
+          "meta": {
+            "task": "roteiro",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 2584
+          },
+          "numbers": {
+            "cenas": 6,
+            "cenas_com_cabecalho": "6/6",
+            "lugares": 3,
+            "pediu_correcao": "não",
+            "palavras_de_fala": "8/70",
+            "cenas_com_corte_no_meio": 0,
+            "voce_na_acao": 0,
+            "nome_em_minuscula": 0,
+            "pessoas_com_fala": "2/2",
+            "pontos_da_pessoa": "5/5"
+          },
+          "problems": [],
+          "text": "**1. EXT. RUA – DIA** _Duda segura a mão de Lia, interrompendo sua corrida._\nDuda: Nossa, que focada, super fitness!\n\n**2. EXT. RUA – DIA** _Lia corre, suada, respira pesado._\n\n\n**3. INT. SALA – DIA** _Lia sentada no sofá, comendo sorvete direto do pote._\n\n\n**4. INT. SALA – DIA** _Lia abre um pacote de salgadinho, mastiga no sofá._\n\n\n**5. INT. COZINHA – DIA** _Lia segura um hambúrguer grande, dá uma mordida._\n\n\n**6. EXT. RUA – DIA** _Lia sorri de forma amarelo, ainda suada._\nLia: Obrigada"
+        }
+      ]
+    },
+    {
+      "id": "bolo-de-pote",
+      "steps": [
+        {
+          "step": "ideias",
+          "meta": {
+            "task": "ideias",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 2003
+          },
+          "numbers": {
+            "ideias": 5,
+            "sem_final": 0,
+            "com_pov": 0
+          },
+          "problems": [],
+          "text": "1. **Bolo de pote fresco em 30s**\n   Lia na cozinha abre um pote vazio e coloca camadas de bolo recém assado, mostrando a textura.\n   Termina: Peça já pelo direct e receba hoje, sem conservante\n2. **Mito ou verdade: conservante?**\n   Lia segura dois potes, um industrial e outro seu, apontando a diferença.\n   Termina: Peça o seu, feito no dia da entrega, sem conservante\n3. **Antes e depois: do pote ao sorriso**\n   Cliente abre o pote na porta de casa, Lia mostra a preparação do mesmo bolo na cozinha.\n   Termina: Garanta o seu agora, direto no direct, fresquinho\n4. **Storytime: o pedido de última hora**\n   Lia narra enquanto prepara um bolo de pote para um cliente que pediu no mesmo dia.\n   Termina: Faça seu pedido agora e receba hoje, sem conservante\n5. **Desafio: 3 sabores em 30 segundos**\n   Lia tenta montar três bolos de pote diferentes em 30 segundos, mostrando rapidez e qualidade.\n   Termina: Desafio aceito? Peça o seu pelo direct, fresquinho hoje"
+        },
+        {
+          "step": "historia",
+          "meta": {
+            "task": "historia",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 2514
+          },
+          "numbers": {
+            "caracteres": 475,
+            "falas_entre_aspas": 0,
+            "pediu_correcao": "não"
+          },
+          "problems": [],
+          "text": "Quer sentir o bolo ainda quente no pote?\n\nLia encara a câmera segurando um pote vazio e faz a pergunta. Ela coloca a primeira camada de bolo recém assado no pote, mostrando a textura macia. Em seguida, adiciona uma camada de creme de leite batido e espalha com a colher. Fecha o pote e dá um giro, revelando o bolo pronto dentro. Aponta para o pote e fala que o bolo chega no mesmo dia, sem conservante.\n\nChama no direct agora e receba seu bolo de pote fresquinho ainda hoje."
+        },
+        {
+          "step": "roteiro",
+          "meta": {
+            "task": "roteiro",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 3812
+          },
+          "numbers": {
+            "cenas": 6,
+            "cenas_com_cabecalho": "6/6",
+            "lugares": 1,
+            "pediu_correcao": "não",
+            "palavras_de_fala": "48/70",
+            "cenas_com_corte_no_meio": 0,
+            "voce_na_acao": 0,
+            "nome_em_minuscula": 0
+          },
+          "problems": [],
+          "text": "**1. INT. COZINHA – DIA** _Lia segura um pote vazio e encara a câmera._\nLia: Quer sentir o bolo ainda quente no pote?\n\n**2. INT. COZINHA – DIA** _Lia coloca a primeira camada de bolo no pote, mostrando a textura._\nLia: Primeira camada de bolo recém assado.\n[na tela] Camada de bolo\n\n**3. INT. COZINHA – DIA** _Lia adiciona o creme e espalha com colher._\nLia: Agora uma camada de creme de leite batido.\n[na tela] Creme batido\n\n**4. INT. COZINHA – DIA** _Lia fecha o pote, dá um giro revelando o bolo dentro._\nLia: Fecho, giro e já está pronto.\n[na tela] Bolo pronto\n\n**5. INT. COZINHA – DIA** _Lia aponta para o pote pronto._\nLia: Chega no mesmo dia, sem conservante.\n[na tela] Entrega hoje\n\n**6. INT. COZINHA – DIA** _Lia faz gesto de chamar, sorrindo._\nLia: Chama no direct agora e garanta o seu.\n[na tela] Link na bio"
+        }
+      ]
+    },
+    {
+      "id": "pao-sem-maquina",
+      "steps": [
+        {
+          "step": "ideias",
+          "meta": {
+            "task": "ideias",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 7448
+          },
+          "numbers": {
+            "ideias": 5,
+            "sem_final": 0,
+            "com_pov": 1
+          },
+          "problems": [],
+          "text": "1. **3 erros que arruinam seu pão**\n   Lia está na cozinha, preparando a massa e mostra o ponto errado de cada erro.\n   Termina: Use água gelada, reduza o tempo de sova e não abra o forno antes de 20 minutos; assim o pão fica macio e crescido.\n2. **Antes e depois: pão fofinho**\n   Lia exibe um pão dourado recém‑saído do forno, depois volta no tempo mostrando cada passo da receita.\n   Termina: Misture 250 g de farinha, 150 ml de água morna, 5 g de fermento e 5 g de sal; deixe descansar 30 min e asse a 180 °C por 20 min.\n3. **POV: cliente prova meu pão**\n   A câmera finge ser o cliente que experimenta o pão; Lia reage ao comentário surpresa.\n   Termina: Ajuste a temperatura do forno para 200 °C e aumente a fermentação em 1 h; o resultado fica crocante por fora e macio por dentro.\n4. **Desafio: pão integral sem amassar**\n   Lia se propõe a fazer um pão integral usando a técnica no‑knead, cronometrando o processo.\n   Termina: Misture 300 g de farinha integral, 350 ml de água, 1 g de fermento seco e 10 g de sal; deixe 12 h na geladeira e asse direto a 220 °C por 30 min.\n5. **Mito ou verdade: fermento no pão**\n   Lia compara lado a lado a massa com fermento biológico e com fermento natural, mostrando o crescimento.\n   Termina: Fermento natural dá sabor mais complexo, mas precisa de 24 h; o biológico é rápido, porém produz aroma menos intenso."
+        },
+        {
+          "step": "historia",
+          "meta": {
+            "task": "historia",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 2152
+          },
+          "numbers": {
+            "caracteres": 618,
+            "falas_entre_aspas": 1,
+            "pediu_correcao": "não"
+          },
+          "problems": [],
+          "text": "Você comete esses 3 erros no pão caseiro?\n\nLia aparece na cozinha segurando a massa e pergunta: \"Você comete esses 3 erros no pão caseiro?\". Ela mostra o primeiro erro, usando água quente, e a massa fica pegajosa. Troca para água gelada e demonstra a massa no ponto certo. Depois revela o segundo erro, sovando demais, e a massa endurece; reduz o tempo de sova e mostra a textura ideal. Por fim, abre o forno antes de 20 minutos, o pão murcha, fecha a porta, espera e apresenta o pão crescido e macio.\n\nUse água gelada, reduza o tempo de sova e só abra o forno após 20 minutos; assim seu pão fica macio e bem crescido."
+        },
+        {
+          "step": "roteiro",
+          "meta": {
+            "task": "roteiro",
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "attempts": 1,
+            "ms": 4672
+          },
+          "numbers": {
+            "cenas": 5,
+            "cenas_com_cabecalho": "5/5",
+            "lugares": 1,
+            "pediu_correcao": "não",
+            "palavras_de_fala": "82/140",
+            "cenas_com_corte_no_meio": 0,
+            "voce_na_acao": 0,
+            "nome_em_minuscula": 0
+          },
+          "problems": [],
+          "text": "**1. INT. COZINHA – DIA** _Lia segura a massa e olha para a câmera_\nLia: Você comete esses 3 erros no pão caseiro?\n[na tela] Você comete esses 3 erros no pão caseiro?\n\n**2. INT. COZINHA – DIA** _Lia despeja água quente na massa, mistura, troca por água gelada e mostra a consistência_\nLia: Água quente deixa a massa pegajosa.\nLia: Água gelada deixa a massa no ponto.\n[na tela] Água quente = massa pegajosa\nÁgua gelada = ponto certo\n\n**3. INT. COZINHA – DIA** _Lia sova a massa vigorosamente, depois reduz a sova e mostra a textura ideal_\nLia: Sovar demais endurece a massa.\nLia: Sovar menos deixa a textura macia.\n[na tela] Sovar demais = massa dura\nSovar pouco = macia\n\n**4. INT. COZINHA – DIA** _Lia abre o forno cedo, o pão murcha; fecha a porta, espera e mostra o pão crescido e macio_\nLia: Abrir o forno antes de 20 minutos murcha o pão.\nLia: Esperar 20 minutos e fechar a porta deixa o pão crescer.\n[na tela] Abrir cedo = pão murcha\nEsperar 20 min = pão crescido\n\n**5. INT. COZINHA – DIA** _Lia aponta para a câmera e sorri_\nLia: Use água gelada, sovar pouco e abrir o forno só depois de 20 minutos. Salve esse vídeo e faça pães perfeitos!\n[na tela] Água gelada, sovar pouco, abrir depois de 20 min"
+        }
+      ]
+    }
+  ]
+}

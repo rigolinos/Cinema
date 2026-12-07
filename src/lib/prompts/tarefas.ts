@@ -40,7 +40,8 @@ const list = (item: object) => ({ type: "ARRAY", items: item });
 const formatSlug = { type: "STRING", enum: FORMAT_VALUES, nullable: true };
 
 // POV é mal usado de propósito nas redes: a IA precisa conhecer os dois sentidos e não escrever POV em tudo.
-const POV_RULE = `- POV é só um dos formatos: é o ponto de vista de quem está atrás da câmera, como se ela fosse os olhos de outra pessoa. Quem aparece olha e reage para a câmera, e quem está atrás dela pode ter falas sem aparecer. Não é necessariamente quem assiste. Nas redes, muita gente escreve "POV:" só como legenda de uma situação; isso é linguagem da internet, não o formato. Não coloque "POV" no título nem no gancho por padrão, e no máximo 1 ideia em cada 5 usa esse formato. Varie: plano e contraplano, plano-sequência, esquete com cortes, narração sobre a cena.`;
+const POV_RULE = `- Formas de filmar: POV (a câmera é os olhos de alguém; quem aparece olha e reage para a câmera, e quem está atrás dela pode falar sem aparecer), plano e contraplano (uma conversa com a câmera em cada pessoa), plano-sequência (tudo numa tomada só, sem corte) e plano conjunto (as pessoas juntas no mesmo quadro). Um vídeo pode seguir uma forma do começo ao fim ou misturar várias. Escolha a que serve à ideia.
+- POV é mal usado de propósito nas redes: muita gente escreve "POV:" só como legenda de uma situação; isso é linguagem da internet, não a forma de filmar. Não coloque "POV" no título nem no gancho por padrão, e no máximo 1 ideia em cada 5 usa essa forma.`;
 
 // ── Ideias do zero, outras ideias, mais assim ───────────────────────────
 const IDEAS_TEXT = `TAREFA: sugerir 5 ideias de vídeo para esta pessoa, prontas para virar roteiro.
@@ -53,6 +54,7 @@ const IDEAS_TEXT = `TAREFA: sugerir 5 ideias de vídeo para esta pessoa, prontas
 ${POV_RULE}
 - Por dentro, antes de responder: pense em pelo menos 10 caminhos bem diferentes e descarte os genéricos. Se trocar o nicho e a ideia continuar igual, ela é fraca. Em humor, lista de dicas ou de erros ("3 erros de…") não é ideia de humor.
 - Entregue da mais forte para a menos forte: a primeira é a sua melhor aposta para esta pessoa.
+- Nesta etapa, mostre o suficiente para a pessoa entender a ideia principal, com as palavras exatas, de forma direta e curta, para ela poder comparar as propostas. Se o que importa é o final, o final está escrito: nada de "aí acontece algo inesperado".
 
 Cada ideia traz:
 - title: curto, para a pessoa lembrar (até 8 palavras);
@@ -64,11 +66,17 @@ Cada ideia traz:
 
 const IDEA_FIELDS = { title: STR, situation: STR, hook: STR, payoff: STR, why: STR, format_slug: formatSlug };
 
+// Com humor, cada ideia começa pela escolha de onde vem a graça. Fica só por dentro: o app não mostra.
+const HUMOR_PLAN = `
+- graca (só por dentro, antes do title): o tipo de humor, a técnica e o momento engraçado, em uma linha ("observacional · escalada · ela pede foto da maçaneta"). Varie entre as ideias.`;
+
 export function ideasTask(o: { objective: Objective; humor: boolean; cards?: string }): Task {
+  const fields = o.humor ? { graca: STR, ...IDEA_FIELDS } : IDEA_FIELDS;
+  const required = o.humor ? ["graca", "title", "situation", "hook", "payoff", "why"] : ["title", "situation", "hook", "payoff", "why"];
   return {
-    system: buildSystem({ objective: o.objective, humor: o.humor, cards: o.cards, task: IDEAS_TEXT }),
-    schema: obj({ ideas: list(obj(IDEA_FIELDS, ["title", "situation", "hook", "payoff", "why"])) }),
-    example: `{"ideas":[{"title":"","situation":"","hook":"","payoff":"","why":"","format_slug":""}]}`,
+    system: buildSystem({ objective: o.objective, humor: o.humor, cards: o.cards, task: IDEAS_TEXT + (o.humor ? HUMOR_PLAN : "") }),
+    schema: obj({ ideas: list(obj(fields, required)) }),
+    example: `{"ideas":[{${o.humor ? '"graca":"",' : ""}"title":"","situation":"","hook":"","payoff":"","why":"","format_slug":""}]}`,
     thinking: "medio",
     temperature: 0.9,
     tier: "criar",
@@ -253,12 +261,15 @@ const DRAFT_TEXT = `TAREFA: escreva o roteiro completo desta ideia, pronto para 
 - Cada bloco é uma cena, como num roteiro de filme, e começa pelo cabeçalho (heading): INT. ou EXT., o lugar e DIA ou NOITE. Exemplos: "INT. COZINHA – DIA", "EXT. RUA – NOITE", "INT. CARRO – DIA". Uma cena é um lugar só e um momento contínuo: mudou de lugar ou pulou no tempo, começa outro bloco com outro cabeçalho (pode repetir o tipo conteudo). Nunca escreva "CORTE" ou "corta para" dentro de um bloco.
 - A chamada final segue o objetivo: obrigatória em Vender, Ensinar e Crescer, pedindo uma coisa só; opcional em Divertir.
 - Em cada bloco: speech, on_screen e action (o que acontece em cena, em uma frase).
+- Uma cena pode ter várias falas, reações e trocas de quem aparece; isso não cria outro bloco. Outro bloco é outro lugar ou outro momento.
+- Narração (voz de quem não está em cena) vai em speech, começando por "Narração:".
 - speech é só o que sai da boca de alguém, palavra por palavra. Nada de descrição, de aspas nem de explicação dentro da fala: "Lia segura a lâmpada: 'modo festa'" está errado; a fala é "Modo festa" e o gesto vai em action. Cena sem fala fica com speech vazio. Se a história não tem nenhuma fala, o roteiro inteiro fica sem fala: não invente uma frase para cada cena.
 - As falas e os gestos que já estão na história entram no roteiro com as mesmas palavras. Não acrescente piada, personagem nem acontecimento que a história não tem.
 - on_screen é só o texto escrito que aparece sobre o vídeo, palavra por palavra: título ou legenda. Deixe vazio se não houver; nunca repita ali a fala. "Natasha correndo" ou "hambúrguer na mão" descrevem a cena e vão em action.
 - label: o nome curto do bloco, até 3 palavras ("Erro 1"), usado no título do bloco, nos Planos e no teleprompter. Opcional no gancho e na chamada.
 - Se o vídeo tem mais de uma pessoa em <pessoas>, toda fala começa com o nome de quem fala, uma fala por linha ("Bia: …", "Manu: …"), mesmo quando só uma fala no bloco.
 - A virada, o resultado ou a oferta aparecem escritos de verdade, nunca "aqui entra o final".
+- Quando a piada depende de uma pausa, de um olhar, de um corte seco, do tom ou do momento em que um texto aparece, escreva isso em action.
 - Use o que já sabemos sobre o jeito de falar da pessoa.`;
 
 // O cabeçalho vem antes do resto: a IA decide onde e quando é a cena antes de escrever o que acontece nela.
@@ -338,25 +349,39 @@ export function rewriteTask(o: { objective: Objective; humor: boolean; cards?: s
 }
 
 // ── Planos ───────────────────────────────────────────────────────────────
-const SHOTS_TEXT = `TAREFA: você é o diretor que ajuda a pessoa a dividir cada bloco do roteiro nas tomadas que ela vai gravar com o celular. Planos simples e possíveis de fazer; varie os enquadramentos sem complicar.
-- Planos não são os blocos repetidos. Pergunte o que a câmera precisa filmar para a edição funcionar: um bloco pode pedir vários planos, e dois blocos podem usar o mesmo.
-- Diálogo: as falas vêm marcadas com quem fala ("Bia: oi"). Cada pessoa que fala aparece em pelo menos um plano. Com duas pessoas, use plano e contraplano (um plano de cada uma) ou um plano com as duas. Quem ouve ganha um plano de reação quando a reação faz a cena funcionar.
-- description diz o que a câmera vê naquele plano: quem está em quadro e o que faz. Não é um resumo da cena. Sempre pelo nome, quando houver.
-- Cada plano mostra uma ação só, de um enquadramento só. Mão pegando o controle e depois o rosto reagindo são dois planos. No total, no máximo o número do bloco <limite>.
-- O enquadramento combina com o que aparece: detalhe mostra só um objeto ou uma mão, sem rosto; reação e expressão pedem close. Se a descrição não couber no enquadramento, divida ou troque.
+const SHOTS_TEXT = `TAREFA: você é o diretor que decupa o roteiro: lista o que a pessoa vai gravar com o celular, organizado do jeito mais prático de filmar. Planos simples e possíveis de fazer; varie os enquadramentos sem complicar.
+
+COMO PENSAR UM PLANO
+- Plano é uma posição de câmera com um enquadramento. Uma cena pode ter vários planos: uma conversa na cozinha pode ter um plano da Ana, um do Bruno e um detalhe do celular.
+- A troca de fala, sozinha, não cria plano novo. Se o roteiro volta para a Ana várias vezes, junte esses momentos no plano dela. Crie outro plano só quando for preciso captar outra imagem: outra pessoa em quadro, outro enquadramento, outro lugar, um detalhe.
+- Agrupe o que usa a mesma configuração de câmera. Num diálogo em plano e contraplano: primeiro tudo que se capta no enquadramento de uma pessoa (as falas dela, as pausas e as reações enquanto a outra fala), depois a câmera vira e se grava o outro lado. Na edição, as falas voltam para a ordem do roteiro.
+- Planos não são os blocos repetidos: um bloco pode pedir vários planos, e um plano pode servir para mais de um momento.
+
+FORMAS DE FILMAR (escolha a que serve à cena; um vídeo pode misturar)
+- Plano e contraplano: conversa com a câmera em cada pessoa, um plano de cada lado.
+- Plano conjunto: as pessoas juntas no mesmo quadro; bom quando a reação de um ao outro é a graça.
+- Plano-sequência: a cena inteira numa tomada só, sem corte; a câmera acompanha.
+- POV: a câmera é os olhos de alguém; quem aparece olha e fala para a câmera.
+
+O QUE CADA PLANO DIZ
+- description: quem aparece e como, e depois, na ordem, o que captar nesse plano: as falas com as palavras do roteiro, as ações e as reações. Ex.: "Ana, do peito para cima. Capte: 'Tu pegou meu celular?'; a reação dela enquanto o Bruno responde; 'Então por que ele tá no teu bolso?'." Sempre pelo nome, quando houver.
+- Diálogo: as falas vêm marcadas com quem fala ("Bia: oi"). Cada pessoa que fala aparece em pelo menos um plano. Quem ouve ganha reação captada no plano dela quando a reação faz a cena funcionar.
+- O enquadramento combina com o que aparece: detalhe mostra só um objeto ou uma mão, sem rosto; reação e expressão pedem close. Se o que precisa ser captado não cabe num enquadramento só, divida em dois planos.
+- No total, no máximo o número do bloco <limite>.
 - Quem grava sozinho não tem câmera acompanhando.
 - Use só os valores permitidos de enquadramento, ângulo e movimento listados no pedido.
-- O gancho começa em close ou detalhe.
+- O gancho começa no enquadramento que mais prende: close ou detalhe, na maioria das vezes.
 - Mesmo nome de local quando for o mesmo lugar. Roupa só se mudar.
 - Se houver <leitura> com indicações de câmera que a pessoa escreveu ("plano aberto", "close na mão"), elas valem: use esse enquadramento nesse momento.
-- people: quem está em quadro naquele plano, só com nomes de <pessoas>. A mão ou o corpo de alguém conta; quem só fala fora de quadro não conta. Plano só de objeto ou de lugar, ou sem <pessoas>: lista vazia.
+- people: quem está em quadro naquele plano, só com nomes de <pessoas>. A mão ou o corpo de alguém conta; quem só fala fora de quadro (narração) não conta. Plano só de objeto ou de lugar, ou sem <pessoas>: lista vazia.
 - why: uma frase, para quem está aprendendo.
-- block: o número do bloco (o primeiro é 1).`;
+- block: o número do bloco do <roteiro> em que esse plano aparece primeiro (o primeiro é 1). Não é a ordem do plano: vários planos podem ter o mesmo block, e nenhum passa do último bloco.
+- Antes de entregar, confira: cada fala do roteiro está no plano de quem fala, e cada ação que importa para a cena (um silêncio, um objeto, um som) foi captada em algum plano.`;
 
 const SHOT_RULES: Record<Objective, string> = {
-  divertir: "Regra do objetivo deste vídeo: a virada tem um plano de reação: o rosto em close, se a pessoa aparece; senão, o gesto ou o objeto que mostra a reação.",
-  vender: "Regra do objetivo deste vídeo: o produto aparece em close pelo menos uma vez, e o plano da prova (antes e depois ou demonstração) não pode faltar.",
-  ensinar: "Regra do objetivo deste vídeo: o passo principal aparece em detalhe, nas mãos ou na tela.",
+  divertir: "Regra do objetivo deste vídeo: se a graça está numa reação, ela tem como ser vista: o rosto em close, se a pessoa aparece; senão, o gesto ou o objeto que mostra a reação. Se a piada depende do que aparece primeiro e do que só aparece depois, os planos respeitam essa ordem.",
+  vender: "Regra do objetivo deste vídeo: o produto aparece em close pelo menos uma vez, e a prova que o roteiro usa (antes e depois, demonstração ou acabamento) tem o seu plano.",
+  ensinar: "Regra do objetivo deste vídeo: o passo principal aparece de um jeito que dá para ver e repetir: em detalhe, nas mãos ou na tela, quando é uma execução.",
   crescer: "Regra do objetivo deste vídeo: o gancho mostra a marca da pessoa: o rosto, se ela aparece; senão, as mãos, a voz ou o cenário de sempre.",
 };
 
@@ -399,9 +424,9 @@ export const POST_LIMITS: Record<Platform, { caption: number; title: number }> =
 const POST_TEXT = `TAREFA: escreva o texto que acompanha o vídeo em cada plataforma pedida, a serviço do objetivo. Aqui a regra de emoji muda: no máximo 2 por texto.
 
 Pelo objetivo:
-- Divertir: legenda curta que puxa comentário ou marcação, ligada à situação do vídeo ("marca quem faz isso no grupo da família").
+- Divertir: legenda curta, ligada à situação do vídeo, que não explica a piada; pode puxar marcação ("marca quem faz isso no grupo da família").
 - Vender: a primeira linha traz o benefício; depois o diferencial e uma chamada clara ("chama no direct", "link na bio").
-- Ensinar: o aprendizado em uma linha e um motivo para salvar.
+- Ensinar: o aprendizado em uma linha e, se o conteúdo serve de referência para depois, um motivo para salvar.
 - Crescer: o que o perfil oferece e um motivo para seguir.
 
 A chamada é específica deste vídeo. É proibido fecho genérico como "curta e siga para mais dicas", "deixe seu like" ou "não esqueça de seguir". Se o roteiro tem chamada final, a última frase da legenda repete essa chamada.

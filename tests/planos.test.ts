@@ -154,7 +154,8 @@ describe("normalizeShots", () => {
         shots: [
           { block: 2, framing: "aberto", angle: "lateral", movement: "parado", description: "Corpo inteiro", location: " Sala ", why: "Mostra o joelho" },
           { block: 1, framing: "CLOSE", angle: "drone", movement: "voando", orientation: "diagonal" },
-          { block: 3, framing: "close" },
+          { block: 0, framing: "close" },
+          { block: "?", framing: "close" },
         ],
       },
       blocks,
@@ -175,6 +176,15 @@ describe("normalizeShots", () => {
       person_ids: [],
     });
     expect(normalizeShots({ shots: "nada" }, blocks, opts)).toEqual([]);
+  });
+
+  it("plano numerado depois do último bloco fica no último, em vez de sumir", () => {
+    const shots = normalizeShots(
+      { shots: [{ block: 1, framing: "close", description: "Ana" }, { block: 4, framing: "detalhe", description: "O celular no bolso" }] },
+      blocks,
+      opts,
+    );
+    expect(shots.map((s) => [s.block_id, s.framing])).toEqual([["b1", "close"], ["b2", "detalhe"]]);
   });
 
   it("respeita o limite de planos e garante pelo menos um por bloco", () => {
