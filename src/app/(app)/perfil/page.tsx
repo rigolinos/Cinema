@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Clapperboard, LogOut } from "lucide-react";
+import { Check, Clapperboard, LogOut, Minus, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { PLATFORMS, type Platform } from "@/lib/ideas";
-import { EMPTY_JEITO, HUMOR_STYLES, JEITO_COLUMNS, TONES, jeitoFromRow, jeitoToRow, type HumorStyle, type Jeito, type Tone } from "@/lib/jeito";
+import { EMPTY_JEITO, HUMOR_STYLES, JEITO_COLUMNS, TONES, jeitoFromRow, jeitoSummary, jeitoToRow, type HumorStyle, type Jeito, type Tone } from "@/lib/jeito";
 import { COMPANY } from "@/lib/legal";
 import { cn } from "@/lib/utils";
 import { InstallItem } from "@/components/gravai/instalar";
@@ -27,6 +27,7 @@ export default function PerfilPage() {
   const [niche, setNiche] = useState("");
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [jeito, setJeito] = useState<Jeito>(EMPTY_JEITO);
+  const [jeitoOpen, setJeitoOpen] = useState(false); // fechado por padrão, para não encher o Perfil
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
   useEffect(() => {
@@ -121,88 +122,105 @@ export default function PerfilPage() {
           </div>
         </fieldset>
 
-        <div className="flex flex-col gap-1 border-t border-border pt-5">
-          <h2 className="text-base font-bold">Seu jeito</h2>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            O Gravaí usa isso nas ideias e no roteiro. O que você pedir na hora vale mais.
-          </p>
-        </div>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-semibold">Que humor combina com você</legend>
-          <div className="flex flex-wrap gap-2">
-            {(Object.keys(HUMOR_STYLES) as HumorStyle[]).map((h) => {
-              const on = jeito.humor.includes(h);
-              return (
-                <button
-                  key={h}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => change({ humor: on ? jeito.humor.filter((x) => x !== h) : [...jeito.humor, h] })}
-                  className={chip(on)}
-                >
-                  {HUMOR_STYLES[h].label}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-semibold">Tom</legend>
-          <div className="flex flex-wrap gap-2">
-            {(Object.keys(TONES) as Tone[]).map((t) => {
-              const on = jeito.tone === t;
-              return (
-                <button key={t} type="button" aria-pressed={on} onClick={() => change({ tone: on ? null : t })} className={chip(on)}>
-                  {TONES[t]}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-        <div className="flex flex-col gap-2">
-          <label htmlFor="publico" className="text-sm font-semibold">
-            Pra quem você fala
-          </label>
-          <input
-            id="publico"
-            value={jeito.audience}
-            onChange={(e) => change({ audience: e.target.value })}
-            maxLength={200}
-            placeholder="Ex.: mães que trabalham fora"
-            className={field}
-          />
-        </div>
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-1 text-sm font-semibold">Assuntos delicados</legend>
-          <p className="text-sm text-muted-foreground">Só entram se você deixar.</p>
-          {([
-            ["politics", "Política"],
-            ["religion", "Religião"],
-          ] as const).map(([key, label]) => (
-            <div key={key} className="flex items-center justify-between gap-3">
-              <span id={`assunto-${key}`} className="text-[15px]">{label}</span>
-              <div role="group" aria-labelledby={`assunto-${key}`} className="flex gap-2">
-                <button type="button" aria-pressed={!jeito[key]} onClick={() => change({ [key]: false })} className={chip(!jeito[key])}>
-                  Evitar
-                </button>
-                <button type="button" aria-pressed={jeito[key]} onClick={() => change({ [key]: true })} className={chip(jeito[key])}>
-                  Pode
-                </button>
-              </div>
+        <div className="flex flex-col gap-5 border-t border-border pt-5">
+          <button
+            type="button"
+            aria-expanded={jeitoOpen}
+            aria-controls="seu-jeito"
+            onClick={() => setJeitoOpen((o) => !o)}
+            className="flex min-h-12 items-center justify-between gap-3 text-left"
+          >
+            <span className="flex flex-col gap-0.5">
+              <span className="text-base font-bold">Seu jeito</span>
+              <span className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+                {jeitoOpen ? "O Gravaí usa isso nas ideias e no roteiro. O que você pedir na hora vale mais." : (jeitoSummary(jeito) ?? "Opcional: ajuda a IA a acertar o seu humor e o seu tom")}
+              </span>
+            </span>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-input" aria-hidden="true">
+              {jeitoOpen ? <Minus className="size-5" strokeWidth={2} /> : <Plus className="size-5" strokeWidth={2} />}
+            </span>
+          </button>
+          {jeitoOpen && (
+            <div id="seu-jeito" className="flex flex-col gap-5">
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-semibold">Que humor combina com você</legend>
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(HUMOR_STYLES) as HumorStyle[]).map((h) => {
+                const on = jeito.humor.includes(h);
+                return (
+                  <button
+                    key={h}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => change({ humor: on ? jeito.humor.filter((x) => x !== h) : [...jeito.humor, h] })}
+                    className={chip(on)}
+                  >
+                    {HUMOR_STYLES[h].label}
+                  </button>
+                );
+              })}
             </div>
-          ))}
-          <label htmlFor="evitar" className="mt-1 text-sm font-semibold">
-            Outros assuntos para evitar
-          </label>
-          <input
-            id="evitar"
-            value={jeito.avoid}
-            onChange={(e) => change({ avoid: e.target.value })}
-            maxLength={200}
-            placeholder="Ex.: dieta, corpo"
-            className={field}
-          />
-        </fieldset>
+          </fieldset>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-semibold">Tom</legend>
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(TONES) as Tone[]).map((t) => {
+                const on = jeito.tone === t;
+                return (
+                  <button key={t} type="button" aria-pressed={on} onClick={() => change({ tone: on ? null : t })} className={chip(on)}>
+                    {TONES[t]}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="publico" className="text-sm font-semibold">
+              Pra quem você fala
+            </label>
+            <input
+              id="publico"
+              value={jeito.audience}
+              onChange={(e) => change({ audience: e.target.value })}
+              maxLength={200}
+              placeholder="Ex.: mães que trabalham fora"
+              className={field}
+            />
+          </div>
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-1 text-sm font-semibold">Assuntos delicados</legend>
+            <p className="text-sm text-muted-foreground">Só entram se você deixar.</p>
+            {([
+              ["politics", "Política"],
+              ["religion", "Religião"],
+            ] as const).map(([key, label]) => (
+              <div key={key} className="flex items-center justify-between gap-3">
+                <span id={`assunto-${key}`} className="text-[15px]">{label}</span>
+                <div role="group" aria-labelledby={`assunto-${key}`} className="flex gap-2">
+                  <button type="button" aria-pressed={!jeito[key]} onClick={() => change({ [key]: false })} className={chip(!jeito[key])}>
+                    Evitar
+                  </button>
+                  <button type="button" aria-pressed={jeito[key]} onClick={() => change({ [key]: true })} className={chip(jeito[key])}>
+                    Pode
+                  </button>
+                </div>
+              </div>
+            ))}
+            <label htmlFor="evitar" className="mt-1 text-sm font-semibold">
+              Outros assuntos para evitar
+            </label>
+            <input
+              id="evitar"
+              value={jeito.avoid}
+              onChange={(e) => change({ avoid: e.target.value })}
+              maxLength={200}
+              placeholder="Ex.: dieta, corpo"
+              className={field}
+            />
+          </fieldset>
+            </div>
+          )}
+        </div>
         <button
           type="submit"
           disabled={status === "saving"}

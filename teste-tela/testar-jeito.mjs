@@ -20,7 +20,12 @@ await p.route("**/rest/v1/creator_profiles*", async (route) => {
 });
 
 await p.goto(`${APP}/perfil`, { waitUntil: "networkidle" });
-await p.getByRole("heading", { name: "Seu jeito" }).waitFor();
+const abrirJeito = p.getByRole("button", { name: /^Seu jeito/ });
+await abrirJeito.waitFor();
+check("começa fechado, com o resumo do que está escolhido", (await abrirJeito.getAttribute("aria-expanded")) === "false" && (await abrirJeito.innerText()).includes("Ironia · Leve") && (await p.getByText("Que humor combina com você").count()) === 0);
+await p.screenshot({ path: path.join(out, "jeito-0-fechado.png"), fullPage: true });
+await abrirJeito.click();
+await p.getByText("Que humor combina com você").waitFor();
 const pressed = async (name) => (await p.getByRole("button", { name, exact: true }).first().getAttribute("aria-pressed")) === "true";
 check("abre com o humor e o tom que estavam salvos", (await pressed("Ironia")) && (await pressed("Leve")) && !(await pressed("Absurdo")));
 check("política e religião começam em Evitar", (await p.getByRole("group", { name: "Política" }).getByRole("button", { name: "Evitar" }).getAttribute("aria-pressed")) === "true");
@@ -42,9 +47,11 @@ check(
 );
 
 await p.getByRole("button", { name: "Direto", exact: true }).click();
+await abrirJeito.click();
+check("fechado de novo, o resumo mostra a escolha nova", (await abrirJeito.innerText()).includes("Absurdo · para Mães que trabalham fora · pode política"), await abrirJeito.innerText());
 await p.getByRole("button", { name: "Salvar", exact: true }).click();
 await p.getByText("Salvo. Vou usar isso nas próximas ideias.").waitFor();
-check("tocar de novo no tom tira a escolha", salvo.tone === null, JSON.stringify(salvo.tone));
+check("tocar de novo no tom tira a escolha, e salva mesmo com a seção fechada", salvo.tone === null && JSON.stringify(salvo.humor_styles) === '["absurdo"]', JSON.stringify(salvo));
 
 const largura = await p.evaluate(() => document.documentElement.scrollWidth);
 check("nada passa da largura do celular", largura <= 375, String(largura));

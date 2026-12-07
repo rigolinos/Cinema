@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_JEITO, jeitoFromRow, jeitoLines, jeitoToRow, likesHumor } from "@/lib/jeito";
+import { EMPTY_JEITO, jeitoFromRow, jeitoLines, jeitoSummary, jeitoToRow, likesHumor } from "@/lib/jeito";
 import { ideasRequest } from "@/lib/prompts/montagem";
 import { personTag } from "@/lib/prompts/tarefas";
 
@@ -21,6 +21,12 @@ describe("jeito da pessoa", () => {
       religion_ok: false,
       avoid_topics: "Dieta",
     });
+  });
+
+  it("o resumo da seção fechada diz o que está escolhido", () => {
+    expect(jeitoSummary(EMPTY_JEITO)).toBeNull();
+    expect(jeitoSummary({ ...EMPTY_JEITO, humor: ["ironia", "absurdo", "mico"], tone: "leve", politics: true })).toBe("Ironia, Absurdo e mais 1 · Leve · pode política");
+    expect(jeitoSummary({ ...EMPTY_JEITO, avoid: "dieta" })).toBe("evita dieta");
   });
 
   it("sem nada escolhido, nada vai para a IA", () => {

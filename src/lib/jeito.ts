@@ -64,6 +64,20 @@ export function jeitoToRow(j: Jeito): Required<JeitoRow> {
   };
 }
 
+// O resumo da seção fechada no Perfil ("Ironia, Absurdo · Leve · pode política"). Sem nada escolhido: null.
+export function jeitoSummary(j: Jeito): string | null {
+  const humor = j.humor.map((h) => HUMOR_STYLES[h].label);
+  const parts = [
+    humor.length > 2 ? `${humor.slice(0, 2).join(", ")} e mais ${humor.length - 2}` : humor.join(", "),
+    j.tone ? TONES[j.tone] : "",
+    j.audience ? `para ${j.audience}` : "",
+    j.politics ? "pode política" : "",
+    j.religion ? "pode religião" : "",
+    j.avoid ? `evita ${j.avoid}` : "",
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
 // Quem escolheu algum humor faz humor: o bloco de humor entra, seja qual for o objetivo.
 export function likesHumor(j: Jeito | null | undefined): boolean {
   return (j?.humor.length ?? 0) > 0;
