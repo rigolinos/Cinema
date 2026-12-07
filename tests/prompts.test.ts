@@ -14,6 +14,7 @@ import {
   KIND_VALUES,
   MOVEMENT_VALUES,
   OBJECTIVE_VALUES,
+  ideasTask,
   organizerTask,
   postTask,
   shotsTask,
@@ -233,14 +234,42 @@ describe("a história antes do roteiro", () => {
   });
 });
 
+describe("diretrizes do especialista (2026-12-07)", () => {
+  it("regras gerais: fato com base, campo para preencher, pessoas reais e clichê com função", () => {
+    expect(MESTRE).toContain("[preço]");
+    expect(MESTRE).toContain("Pessoas reais e públicas podem aparecer quando agregam");
+    expect(MESTRE).toContain("Use um só quando ele tiver função");
+    expect(MESTRE).toContain("Roteiro que ela trouxe pronto não muda");
+    expect(MESTRE).toContain("Uma escolha nova feita no app vale mais que uma preferência antiga");
+  });
+  it("humor em tipos, técnicas e recursos de entrega", () => {
+    for (const t of ["Paródia", "Sátira", "Absurdo", "Callback", "Mal-entendido", "Corte seco", "Pausa e silêncio"]) expect(HUMOR).toContain(t);
+  });
+  it("objetivos: orientações que se escolhem, não lista obrigatória", () => {
+    expect(SUBMESTRES.vender).toContain("Escolha só as orientações que servem para este vídeo");
+    expect(SUBMESTRES.vender).toContain("varie o motivo para comprar");
+    expect(SUBMESTRES.ensinar).toContain("o sinal de que deu certo");
+    expect(SUBMESTRES.crescer).toContain("Comentário é opção, não regra");
+    expect(SUBMESTRES.crescer).not.toContain("Nunca política");
+  });
+  it("ideias de humor dizem por dentro de onde vem a graça", () => {
+    const comHumor = ideasTask({ objective: "divertir", humor: true });
+    expect(JSON.stringify(comHumor.schema)).toContain("graca");
+    expect(comHumor.example).toContain("graca");
+    expect(JSON.stringify(ideasTask({ objective: "vender", humor: false }).schema)).not.toContain("graca");
+  });
+});
+
 describe("regras do roteiro e dos planos", () => {
-  it("o texto na tela é só o que está escrito, e cada plano tem uma ação", () => {
+  it("o texto na tela é só o que está escrito, e o plano junta o que usa a mesma câmera", () => {
     const draft = draftRequest({ video: { ...video, title: "T", hook: "G", situation: "", payoff: "", formatSlug: null }, person });
     expect(draft.system).toContain("só o texto escrito");
     const shots = shotsTask({ objective: "divertir" }).system;
-    expect(shots).toContain("uma ação só");
+    expect(shots).toContain("A troca de fala, sozinha, não cria plano novo");
+    expect(shots).toContain("Agrupe o que usa a mesma configuração de câmera");
     expect(shots).toContain("Cada pessoa que fala aparece");
-    expect(shots).toContain("Não é um resumo da cena");
+    expect(shots).toContain("Plano e contraplano");
+    expect(shots).not.toContain("uma ação só");
     expect(shots).not.toContain("Bloco curto costuma ter 1 plano");
     expect(shots).toContain("detalhe mostra só um objeto");
   });
