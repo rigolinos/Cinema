@@ -45,11 +45,11 @@ const POV_RULE = `- Formas de filmar: POV (a câmera é os olhos de alguém; que
 - POV é mal usado de propósito nas redes: muita gente escreve "POV:" só como legenda de uma situação; isso é linguagem da internet, não a forma de filmar. Não coloque "POV" no título nem no gancho por padrão, e no máximo 1 ideia em cada 5 usa essa forma.`;
 
 // ── Ideias do zero, outras ideias, mais assim ───────────────────────────
-const IDEAS_TEXT = `TAREFA: sugerir 5 ideias de vídeo para esta pessoa, prontas para virar roteiro.
-- Se houver briefing ou pedido, as 5 seguem esse caminho. Varie a situação, o ângulo e o personagem, nunca o gênero que a pessoa pediu.
+const ideasText = (n: number) => `TAREFA: sugerir ${n} ideias de vídeo para esta pessoa, prontas para virar roteiro.
+- Se houver briefing ou pedido, todas seguem esse caminho. Varie a situação, o ângulo e o personagem, nunca o gênero que a pessoa pediu.
 - Sem briefing, varie: tipos diferentes de vídeo que combinem com o nicho, o objetivo e o que se sabe da pessoa.
-- "Mais assim" sobre uma ideia: as 5 são variações dela, com a mesma essência e outra situação, outro começo ou outra virada.
-- "Outras ideias": as 5 são diferentes de todas as que a pessoa já viu, não versões delas.
+- "Mais assim" sobre uma ideia: todas são variações dela, com a mesma essência e outra situação, outro começo ou outra virada.
+- "Outras ideias": todas são diferentes das que a pessoa já viu, não versões delas.
 - No objetivo Vender, toda ideia usa o produto e o diferencial que a pessoa contou.
 - Formatos e tendências são sugestão. Uma ótima ideia fora de formato vale mais que uma fraca dentro de um.
 ${POV_RULE}
@@ -71,11 +71,12 @@ const IDEA_FIELDS = { title: STR, situation: STR, hook: STR, payoff: STR, why: S
 const HUMOR_PLAN = `
 - graca (só por dentro, antes do title): o tipo de humor, a técnica e o momento engraçado, em uma linha ("observacional · escalada · ela pede foto da maçaneta"). Varie entre as ideias.`;
 
-export function ideasTask(o: { objective: Objective; humor: boolean; cards?: string }): Task {
+// count: quantas a IA escreve. Com o juiz, ela escreve 10 e o juiz escolhe as 5 que a pessoa vê.
+export function ideasTask(o: { objective: Objective; humor: boolean; cards?: string; count?: number }): Task {
   const fields = o.humor ? { graca: STR, ...IDEA_FIELDS } : IDEA_FIELDS;
   const required = o.humor ? ["graca", "title", "situation", "hook", "payoff", "why"] : ["title", "situation", "hook", "payoff", "why"];
   return {
-    system: buildSystem({ objective: o.objective, humor: o.humor, cards: o.cards, task: IDEAS_TEXT + (o.humor ? HUMOR_PLAN : "") }),
+    system: buildSystem({ objective: o.objective, humor: o.humor, cards: o.cards, task: ideasText(o.count ?? 5) + (o.humor ? HUMOR_PLAN : "") }),
     schema: obj({ ideas: list(obj(fields, required)) }),
     example: `{"ideas":[{${o.humor ? '"graca":"",' : ""}"title":"","situation":"","hook":"","payoff":"","why":"","format_slug":""}]}`,
     thinking: "medio",
@@ -83,6 +84,50 @@ export function ideasTask(o: { objective: Objective; humor: boolean; cards?: str
     tier: "criar",
     task: "ideias",
   };
+}
+
+// ── Juiz das ideias ──────────────────────────────────────────────────────
+// A IA escreve 10 ideias; o juiz, num modelo de cota maior, escolhe as 5 que a pessoa vê. Só escolhe: não reescreve.
+export const JUDGE_PICKS = 5;
+const JUDGE_TEXT = `TAREFA: você é o editor que escolhe. Leia as ideias do bloco <ideias> e escolha as ${JUDGE_PICKS} melhores para esta pessoa, da mais forte para a menos forte. Não reescreva nenhuma.
+
+COMO JULGAR
+- Uma ideia central clara, que dá para contar em uma frase.
+- Os primeiros 3 segundos dizem para quem é o vídeo e prendem essa pessoa.
+- Cumpre o objetivo do vídeo, pelos critérios acima.
+- Combina com a pessoa: o nicho, as preferências dela e o pedido de agora. O pedido de agora vale mais que tudo.
+- Dá para gravar com os recursos dela, no tempo do vídeo.
+- Nada de número, preço ou resultado apresentado como fato sem base no que a pessoa contou.
+- Específica: se trocar o nicho e a ideia continuar igual, ela é fraca.
+- Em humor, lista de dicas ou de erros ("3 erros de…") não é ideia de humor: fica de fora.
+- As escolhidas são diferentes entre si: não escolha duas com a mesma situação ou a mesma graça.
+
+Para cada escolhida: n (o número dela em <ideias>) e motivo (uma frase curta).`;
+
+export function judgeTask(o: { objective: Objective }): Task {
+  return {
+    system: buildSystem({ objective: o.objective, criteria: true, master: "curto", task: JUDGE_TEXT }),
+    schema: obj({ escolhidas: list(obj({ n: INT, motivo: STR }, ["n", "motivo"])) }),
+    example: `{"escolhidas":[{"n":3,"motivo":""}]}`,
+    thinking: "baixo",
+    temperature: 0.2,
+    tier: "rotina",
+    task: "juiz_ideias",
+  };
+}
+
+// A escolha do juiz vira posições na lista (a partir de 0): números que existem, sem repetir.
+// Se ele escolher menos que o pedido, completa com as primeiras que sobraram, na ordem da IA que escreveu.
+export function judgedOrder(raw: unknown, total: number, want = JUDGE_PICKS): number[] {
+  const items = (raw as { escolhidas?: unknown })?.escolhidas;
+  const picked: number[] = [];
+  for (const item of Array.isArray(items) ? items : []) {
+    const n = Math.round(Number((item as { n?: unknown })?.n)) - 1;
+    if (Number.isInteger(n) && n >= 0 && n < total && !picked.includes(n)) picked.push(n);
+    if (picked.length === want) break;
+  }
+  for (let i = 0; i < total && picked.length < Math.min(want, total); i++) if (!picked.includes(i)) picked.push(i);
+  return picked;
 }
 
 // ── Quinzena ─────────────────────────────────────────────────────────────
