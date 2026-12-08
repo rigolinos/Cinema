@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/gravai/confirm";
 import { ReportAi } from "@/components/gravai/denunciar";
-import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronDown, CircleHelp, Copy, MoreHorizontal, Plus, Sparkles, Trash2, Type } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, CircleHelp, Clapperboard, Copy, GripVertical, MessageSquare, MoreHorizontal, Plus, Sparkles, Trash2, Type } from "lucide-react";
 import { StepHeader } from "@/components/gravai/step-header";
 import { useLeave } from "@/components/gravai/voltar";
 import { STEPS, Thinking } from "@/components/gravai/thinking";
@@ -16,7 +16,24 @@ import { castOf, isSolo, shootingOrder, withOtherPeople, type Shot } from "@/lib
 import { logSignal } from "@/lib/sinais";
 import { createClient } from "@/lib/supabase/client";
 import { QUICK_BLOCK, durationLabel, type Objective } from "@/lib/ideas";
-import { BLOCK_KINDS, checkScript, hasCut, sceneGroups, sceneHeading, scriptAsText, speakerOf, storyFromText, storyText, splitCuts, type ScriptBlock, type StoryParts, type Suggestion } from "@/lib/roteiro";
+import {
+  BLOCK_KINDS,
+  dialogueOf,
+  missingCall,
+  partsFromItems,
+  reshapeScene,
+  sceneGroups,
+  sceneHeading,
+  sceneItems,
+  scriptAsText,
+  speakerOf,
+  storyFromText,
+  storyText,
+  type SceneItem,
+  type ScriptBlock,
+  type StoryParts,
+  type Suggestion,
+} from "@/lib/roteiro";
 import { cn } from "@/lib/utils";
 import type { Video } from "@/types/database";
 
@@ -134,28 +151,40 @@ function fromLines(lines: Line[]): string {
     .join("\n");
 }
 
-// Cada fala com o nome em cima, como num roteiro. Tocar no nome troca quem fala; "+ Fala" põe outra pessoa na conversa.
+// A fala nova: numa conversa, a próxima costuma ser de quem falou antes da última pessoa (a conversa
+// vai e volta). Vale a cena inteira: before traz quem falou nas partes anteriores dela.
+function nextLine(lines: Line[], cast: string[], fallback: string | null, before: (string | null)[] = []): Line {
+  const talk = [...before, ...lines.map((l) => l.who ?? fallback)];
+  const current = talk.at(-1) ?? fallback;
+  const who = talk.length ? (talk.findLast((w) => w && w !== current) ?? cast.find((c) => c !== current) ?? current) : fallback;
+  return { who, named: cast.length > 1 && who !== null, text: "" };
+}
+
+// Cada fala com o nome em cima, como num roteiro. Tocar no nome troca quem fala. "Nova fala", no menu ⋯
+// da cena, monta o componente de novo com uma linha vazia no fim (openLine), já com o cursor nela.
 function Dialogue({
   speech,
   fallback,
   cast,
   scene,
-  autoFocus,
+  openLine,
+  before,
   onSave,
 }: {
   speech: string;
   fallback: string | null; // quem fala quando a linha não diz
   cast: string[];
   scene: number;
-  autoFocus: boolean;
+  openLine: boolean;
+  before: (string | null)[]; // quem falou nas partes anteriores da cena, na ordem
   onSave: (speech: string) => void;
 }) {
   const [lines, setLines] = useState<Line[]>(() => {
     const parsed = toLines(speech, cast);
-    return parsed.length === 0 && autoFocus ? [{ who: fallback, named: false, text: "" }] : parsed;
+    return openLine ? [...parsed, nextLine(parsed, cast, fallback, before)] : parsed;
   });
   const [synced, setSynced] = useState(speech);
-  const focusNext = useRef(autoFocus); // fala nova (ou cena nova): o cursor vai para ela
+  const focusNext = useRef(openLine); // fala nova (ou cena nova): o cursor vai para ela
   const refs = useRef<(HTMLTextAreaElement | null)[]>([]);
 
   // Quando a IA reescreve a cena, as falas mostram o texto novo.
@@ -177,15 +206,6 @@ function Dialogue({
     const value = fromLines(kept);
     if (value !== speech.trim()) onSave(value);
   };
-
-  function addLine() {
-    const last = lines[lines.length - 1];
-    const current = last ? (last.who ?? fallback) : fallback;
-    // Numa conversa, a próxima fala costuma ser da outra pessoa.
-    const who = last ? (cast.find((c) => c !== current) ?? current) : fallback;
-    setLines([...lines, { who, named: cast.length > 1 && who !== null, text: "" }]);
-    focusNext.current = true;
-  }
 
   // Formato de roteiro: o NOME centralizado em maiúsculas e a fala logo embaixo, numa coluna mais estreita.
   return (
@@ -230,17 +250,121 @@ function Dialogue({
           </div>
         );
       })}
-      <button type="button" onClick={addLine} aria-label={`Adicionar fala na cena ${scene}`} className="flex min-h-11 items-center gap-1.5 self-center text-sm text-muted-foreground">
-        <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
-        Fala
-      </button>
     </div>
+  );
+}
+
+// Mover falas e ações: a cena vira uma lista de cartões, cada um com uma alça. Segura a alça e arrasta;
+// pelo teclado, as setas para cima e para baixo fazem o mesmo. Nada se edita aqui: só a ordem muda.
+function SceneOrganizer({
+  number,
+  heading,
+  items: start,
+  lineOf,
+  busy,
+  onDone,
+  onCancel,
+}: {
+  number: number;
+  heading: string;
+  items: SceneItem[];
+  lineOf: (item: SceneItem) => { who: string | null; text: string }; // quem fala e o que diz, para o cartão da fala
+  busy: boolean;
+  onDone: (items: SceneItem[]) => void;
+  onCancel: () => void;
+}) {
+  const [items, setItems] = useState(() => start.map((item, key) => ({ ...item, key })));
+  const [dragging, setDragging] = useState<number | null>(null); // o índice do cartão que está sendo arrastado
+  const [said, setSaid] = useState(""); // o que o leitor de tela anuncia depois de mover
+  const cards = useRef<(HTMLLIElement | null)[]>([]);
+  const moved = items.some((it, i) => it.key !== i);
+
+  const label = (item: SceneItem) => (item.kind === "acao" ? "Ação" : (lineOf(item).who ?? "Fala"));
+  const textOf = (item: SceneItem) => (item.kind === "fala" ? lineOf(item).text : item.text);
+
+  function move(from: number, to: number) {
+    if (to < 0 || to >= items.length || to === from) return;
+    const next = [...items];
+    const [it] = next.splice(from, 1);
+    next.splice(to, 0, it);
+    setItems(next);
+    setSaid(`${label(it)} na posição ${to + 1} de ${next.length}.`);
+  }
+
+  // Arrastando: o cartão troca de lugar quando o dedo passa do meio do vizinho.
+  function follow(y: number) {
+    if (dragging === null) return;
+    const box = (i: number) => cards.current[i]?.getBoundingClientRect();
+    let to = dragging;
+    while (to > 0 && y < (box(to - 1)?.top ?? 0) + (box(to - 1)?.height ?? 0) / 2) to--;
+    while (to < items.length - 1 && y > (box(to + 1)?.top ?? 0) + (box(to + 1)?.height ?? 0) / 2) to++;
+    if (to !== dragging) {
+      move(dragging, to);
+      setDragging(to);
+    }
+  }
+
+  return (
+    <section aria-label={`Mover falas e ações da cena ${number}`} className="flex flex-col gap-3">
+      <div className="-mb-1 flex items-center justify-between gap-2">
+        <h2 className="min-w-0 break-words font-mono text-sm font-semibold uppercase leading-snug tracking-wide">{heading}</h2>
+        <div className="-mr-2 flex shrink-0 items-center">
+          <button type="button" onClick={onCancel} disabled={busy} className="min-h-11 px-2 text-sm text-muted-foreground disabled:opacity-40">
+            Cancelar
+          </button>
+          <button type="button" onClick={() => (moved ? onDone(items) : onCancel())} disabled={busy} className="min-h-11 px-2 text-sm font-bold disabled:opacity-40">
+            {busy ? "Salvando…" : "Pronto"}
+          </button>
+        </div>
+      </div>
+      <p className="text-sm text-muted-foreground">Segure a alça e arraste para cima ou para baixo.</p>
+      <ol className="flex flex-col gap-2">
+        {items.map((item, i) => (
+          <li
+            key={item.key}
+            ref={(el) => {
+              cards.current[i] = el;
+            }}
+            className={cn("flex items-start gap-1 rounded-xl border bg-background py-1 pr-3", dragging === i ? "border-foreground shadow-md" : "border-border")}
+          >
+            <button
+              type="button"
+              aria-label={`Mover: ${label(item)}, ${textOf(item).slice(0, 60)}. Use as setas para cima e para baixo.`}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                setDragging(i);
+              }}
+              onPointerMove={(e) => follow(e.clientY)}
+              onPointerUp={() => setDragging(null)}
+              onPointerCancel={() => setDragging(null)}
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+                e.preventDefault();
+                const to = i + (e.key === "ArrowUp" ? -1 : 1);
+                move(i, to);
+                // O foco acompanha o cartão: a alça dele no lugar novo.
+                requestAnimationFrame(() => cards.current[Math.max(0, Math.min(items.length - 1, to))]?.querySelector("button")?.focus());
+              }}
+              className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground active:cursor-grabbing"
+            >
+              <GripVertical className="size-5" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <div className="min-w-0 py-2">
+              <p className="font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label(item)}</p>
+              <p className={cn("break-words text-[15px] leading-snug", item.kind === "acao" && "italic")}>{textOf(item)}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p aria-live="polite" className="sr-only">
+        {said}
+      </p>
+    </section>
   );
 }
 
 function BlockCard({
   block,
-  index,
   busy,
   speaker,
   cast,
@@ -253,7 +377,10 @@ function BlockCard({
   onAddAfter,
   onMove,
   adjust,
-  autoFocus,
+  focus,
+  talkedBefore = [],
+  sceneTools,
+  onEmpty,
   place,
   scene: sceneOf,
 }: {
@@ -264,13 +391,16 @@ function BlockCard({
   place: string | null; // onde a cena acontece, pelos planos dela
   scene: { show: boolean; number: number }; // a parte abre uma cena nova ou continua a anterior (mesmo cabeçalho)
   onRemove?: () => void; // ausente quando é a única cena: o roteiro não fica vazio
-  autoFocus: boolean; // cena recém-adicionada: o cursor já vai para a fala
+  focus?: { on: "fala" | "acao"; n: number }; // fala ou ação recém-pedida: o cursor já vai para ela
+  talkedBefore?: (string | null)[]; // quem falou nas partes anteriores desta cena
+  // Só na primeira parte da cena, que leva o cabeçalho e o menu: o que se faz com a cena inteira.
+  sceneTools?: { onNewLine: () => void; onNewAction: () => void; onOrganize?: () => void };
+  onEmpty?: () => void; // parte que continua a cena e ficou vazia: sai sem perguntar
   quick: string[]; // pedidos rápidos do objetivo do vídeo
   suggestion?: BlockSuggestion; // sugestão do Gravaí para esta cena: só muda se a pessoa aceitar
   onSuggestion: (accept: boolean) => void;
   speaker: string | null;
   cast: string[]; // quem pode falar, pelo primeiro nome
-  index: number;
   busy: boolean;
   onSave: (field: Field, value: string) => Promise<void>;
   onRewrite: (request: string) => Promise<void>;
@@ -297,7 +427,7 @@ function BlockCard({
   }, [screenOpen]);
 
   const kind = BLOCK_KINDS[block.kind];
-  const scene = index + 1;
+  const scene = sceneOf.number;
   const rewrite = async (request: string) => {
     await onRewrite(request);
     setAsk("");
@@ -307,8 +437,9 @@ function BlockCard({
   return (
     <article className={cn("flex flex-col gap-3", !sceneOf.show && "-mt-5")} aria-label={`Cena ${scene}: ${block.label || kind.label}`}>
       {/* Cabeçalho da cena, como num roteiro: o número e o lugar, só quando a cena muda. Ajustar fica à vista; o resto, no menu. */}
-      <div className={cn("flex items-center gap-2", sceneOf.show ? "-mb-1 justify-between" : "-mb-3 justify-end")}>
-        {sceneOf.show && <h2 className="min-w-0 break-words font-mono text-sm font-semibold uppercase leading-snug tracking-wide">{sceneHeading(sceneOf.number, block.heading || place)}</h2>}
+      {sceneOf.show && (
+      <div className="-mb-1 flex items-center justify-between gap-2">
+        <h2 className="min-w-0 break-words font-mono text-sm font-semibold uppercase leading-snug tracking-wide">{sceneHeading(sceneOf.number, block.heading || place)}</h2>
         <div className="relative -mr-2.5 flex shrink-0 items-center">
           {!asking && (
             <button type="button" disabled={busy} onClick={() => setAsking(true)} aria-label={`Pedir ajuste na cena ${scene}`} className="flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-muted-foreground disabled:opacity-40">
@@ -323,18 +454,36 @@ function BlockCard({
             <>
               <button type="button" aria-label="Fechar o menu" tabIndex={-1} onClick={() => setMenu(false)} className="fixed inset-0 z-30 cursor-default" />
               <div role="menu" className="absolute right-0 top-11 z-40 flex w-60 flex-col divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenu(false);
-                    setHint((h) => !h);
-                  }}
-                  className={menuItem}
-                >
-                  <CircleHelp className="size-4" strokeWidth={1.75} aria-hidden="true" />
-                  Para que serve esta cena?
-                </button>
+                {sceneTools && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={busy}
+                      onClick={() => {
+                        setMenu(false);
+                        sceneTools.onNewLine();
+                      }}
+                      className={menuItem}
+                    >
+                      <MessageSquare className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                      Nova fala
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={busy}
+                      onClick={() => {
+                        setMenu(false);
+                        sceneTools.onNewAction();
+                      }}
+                      className={menuItem}
+                    >
+                      <Clapperboard className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                      Nova ação
+                    </button>
+                  </>
+                )}
                 {!screen && !screenOpen && (
                   <button
                     type="button"
@@ -349,6 +498,33 @@ function BlockCard({
                     Texto na tela
                   </button>
                 )}
+                {sceneTools?.onOrganize && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={busy}
+                    onClick={() => {
+                      setMenu(false);
+                      sceneTools.onOrganize?.();
+                    }}
+                    className={menuItem}
+                  >
+                    <ArrowUpDown className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                    Mover falas e ações
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(false);
+                    setHint((h) => !h);
+                  }}
+                  className={menuItem}
+                >
+                  <CircleHelp className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                  Para que serve esta cena?
+                </button>
                 <button
                   type="button"
                   role="menuitem"
@@ -412,20 +588,37 @@ function BlockCard({
           )}
         </div>
       </div>
+      )}
       {hint && <p className="text-sm leading-relaxed text-muted-foreground">{kind.hint}</p>}
 
-      <GrowingText
-        bare
-        aria-label={`O que acontece na cena ${scene}`}
-        value={action}
-        maxLength={500}
-        placeholder="O que acontece na cena (opcional)"
-        onChange={(e) => setAction(e.target.value)}
-        onBlur={() => action !== block.action && onSave("action", action)}
-        className="text-[16px]"
-      />
+      {/* Na parte que continua a cena, a ação só aparece quando existe: o lugar vazio seria só ruído. */}
+      {(sceneOf.show || action || block.action || focus?.on === "acao") && (
+        <GrowingText
+          bare
+          autoFocus={focus?.on === "acao"}
+          aria-label={`O que acontece na cena ${scene}`}
+          value={action}
+          maxLength={500}
+          placeholder={sceneOf.show ? "O que acontece na cena (opcional)" : "O que acontece agora"}
+          onChange={(e) => setAction(e.target.value)}
+          onBlur={() => {
+            if (action !== block.action) onSave("action", action);
+            if (!sceneOf.show && !action.trim() && !block.speech.trim() && !screen.trim()) onEmpty?.();
+          }}
+          className="text-[16px]"
+        />
+      )}
 
-      <Dialogue speech={block.speech} fallback={speaker} cast={cast} scene={scene} autoFocus={autoFocus} onSave={(value) => onSave("speech", value)} />
+      <Dialogue
+        key={focus?.on === "fala" ? focus.n : 0}
+        speech={block.speech}
+        fallback={speaker}
+        cast={cast}
+        scene={scene}
+        openLine={focus?.on === "fala"}
+        before={talkedBefore}
+        onSave={(value) => onSave("speech", value)}
+      />
 
       {(screen || screenOpen) && (
         <div className="flex items-baseline gap-2">
@@ -524,17 +717,19 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
   const [people, setPeople] = useState<Person[]>([]);
   const [creator, setCreator] = useState<string | null>(null);
   const [review, setReview] = useState<{ note: string; suggestions: BlockSuggestion[] } | null>(null);
-  const [adjusts, setAdjusts] = useState<Record<string, BlockSuggestion & { request: string }>>({}); // ajustes esperando a escolha da pessoa
+  const [adjusts, setAdjusts] = useState<Record<string, BlockSuggestion & { request: string; parts: string[] }>>({}); // ajustes esperando a escolha da pessoa, pela primeira parte da cena
   const [busy, setBusy] = useState<string | null>(null); // "rascunho", "historia", id de um bloco ou "seguir"
   const [error, setError] = useState<string | null>(null);
   const { confirm, sheet } = useConfirm();
   const [copied, setCopied] = useState(false);
   const [shotCount, setShotCount] = useState<Record<string, number>>({}); // planos de cada parte: saem junto se ela for excluída
   const [places, setPlaces] = useState<Record<string, string>>({}); // lugar de cada cena, pelo primeiro plano dela
-  // Parte excluída fica alguns segundos só escondida, para dar tempo de desfazer; depois sai do banco.
-  const [removed, setRemoved] = useState<{ block: Block; index: number } | null>(null);
-  const pending = useRef<{ block: Block; index: number; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const [fresh, setFresh] = useState<string | null>(null);
+  // Cena excluída (com todas as partes dela) fica alguns segundos só escondida, para dar tempo de desfazer; depois sai do banco.
+  const [removed, setRemoved] = useState<{ parts: Block[]; index: number; number: number } | null>(null);
+  const pending = useRef<{ parts: Block[]; index: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  // Onde o cursor vai: a fala nova ou a ação nova que a pessoa pediu. n muda a cada pedido.
+  const [focus, setFocus] = useState<{ id: string; on: "fala" | "acao"; n: number } | null>(null);
+  const [organizing, setOrganizing] = useState<string | null>(null); // a cena (pela primeira parte) em que a pessoa move falas e ações
   const [storyDraft, setStoryDraft] = useState(""); // a história como a pessoa lê e escreve: um texto só
   const [storyOpen, setStoryOpen] = useState(false);
   const [written, setWritten] = useState(""); // o texto de quem trouxe a própria ideia
@@ -588,7 +783,14 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
       if (!r) return;
       clearTimeout(r.timer);
       // A consulta do Supabase só roda com then().
-      createClient().from("script_blocks").delete().eq("id", r.block.id).then(() => null);
+      createClient()
+        .from("script_blocks")
+        .delete()
+        .in(
+          "id",
+          r.parts.map((p) => p.id),
+        )
+        .then(() => null);
     },
     [],
   );
@@ -599,20 +801,30 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
     clearTimeout(r.timer);
     pending.current = null;
     setRemoved(null);
-    const { error } = await createClient().from("script_blocks").delete().eq("id", r.block.id);
+    const { error } = await createClient()
+      .from("script_blocks")
+      .delete()
+      .in(
+        "id",
+        r.parts.map((p) => p.id),
+      );
     if (error) {
-      setBlocks((list) => [...list.slice(0, r.index), r.block, ...list.slice(r.index)]);
+      setBlocks((list) => [...list.slice(0, r.index), ...r.parts, ...list.slice(r.index)]);
       setError("Não deu para excluir a cena. Tente de novo.");
     }
   }
 
-  async function removeBlock(block: Block) {
+  async function removeScene(first: Block) {
     await commitRemoval();
-    const index = blocks.indexOf(block);
-    setBlocks((list) => list.filter((b) => b.id !== block.id));
-    setReview((r) => (r ? { ...r, suggestions: r.suggestions.filter((s) => s.blockId !== block.id) } : r));
-    pending.current = { block, index, timer: setTimeout(commitRemoval, 5000) };
-    setRemoved({ block, index });
+    const index = blocks.findIndex((b) => b.id === first.id);
+    const scene = scenes[sceneAt(index)];
+    if (!scene) return;
+    const parts = blocks.slice(scene.start, scene.end + 1);
+    const ids = new Set(parts.map((p) => p.id));
+    setBlocks((list) => list.filter((b) => !ids.has(b.id)));
+    setReview((r) => (r ? { ...r, suggestions: r.suggestions.filter((s) => !ids.has(s.blockId)) } : r));
+    pending.current = { parts, index, timer: setTimeout(commitRemoval, 5000) };
+    setRemoved({ parts, index, number: sceneAt(index) + 1 });
   }
 
   function undoRemoval() {
@@ -621,16 +833,23 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
     clearTimeout(r.timer);
     pending.current = null;
     setRemoved(null);
-    setBlocks((list) => [...list.slice(0, r.index), r.block, ...list.slice(r.index)]);
+    setBlocks((list) => [...list.slice(0, r.index), ...r.parts, ...list.slice(r.index)]);
   }
 
-  async function addBlock() {
+  // Parte que continuava a cena e ficou vazia (a "Nova ação" que não foi escrita): sai sem desfazer, não tinha nada.
+  async function dropEmpty(block: Block) {
+    setBlocks((list) => list.filter((b) => b.id !== block.id));
+    await createClient().from("script_blocks").delete().eq("id", block.id);
+  }
+
+  // Cena nova no fim. A chamada final (no vídeo de venda) entra como cena de chamada.
+  async function addBlock(kind: Block["kind"] = "conteudo") {
     setBusy("adicionar");
     setError(null);
     const position = Math.max(-1, ...blocks.map((b) => b.position)) + 1;
     const { data, error } = await createClient()
       .from("script_blocks")
-      .insert({ video_id: id, position, kind: "conteudo", label: null, speech: "", on_screen: "", action: "" })
+      .insert({ video_id: id, position, kind, label: null, speech: "", on_screen: "", action: "" })
       .select()
       .single();
     setBusy(null);
@@ -639,36 +858,7 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
       return;
     }
     setBlocks((list) => [...list, data as Block]);
-    setFresh((data as Block).id);
-  }
-
-  // Roteiro antigo com "CORTE" dentro de uma cena: com um toque, cada parte vira uma cena, na mesma ordem.
-  // A fala e o texto na tela ficam com a primeira parte, como na regra da IA.
-  async function splitScenes() {
-    setBusy("separar");
-    setError(null);
-    const db = createClient();
-    const next: (Block | (ScriptBlock & { position: number }))[] = [];
-    const updates: { id: string; action: string }[] = [];
-    for (const b of blocks) {
-      const parts = splitCuts([b]);
-      if (parts.length > 1) updates.push({ id: b.id, action: parts[0].action });
-      next.push({ ...b, action: parts[0].action }, ...parts.slice(1).map((x) => ({ kind: x.kind, label: x.label, speech: x.speech, on_screen: x.on_screen, action: x.action, position: 0 })));
-    }
-    const placed = next.map((b, i) => ({ ...b, position: i }));
-    const results = await Promise.all([
-      ...updates.map((u) => db.from("script_blocks").update({ action: u.action }).eq("id", u.id)),
-      ...placed.filter((b): b is Block => "id" in b && blocks.find((o) => o.id === b.id)?.position !== b.position).map((b) => db.from("script_blocks").update({ position: b.position }).eq("id", b.id)),
-    ]);
-    const fresh = placed.filter((b) => !("id" in b)).map((b) => ({ video_id: id, position: b.position, kind: b.kind, label: b.label, speech: b.speech, on_screen: b.on_screen, action: b.action }));
-    const inserted = fresh.length ? await db.from("script_blocks").insert(fresh).select() : { data: [], error: null };
-    setBusy(null);
-    if (results.some((r) => r.error) || inserted.error) {
-      setError("Não deu para separar as cenas. Tente de novo.");
-      return;
-    }
-    const { data } = await db.from("script_blocks").select("*").eq("video_id", id).order("position");
-    if (data) setBlocks((data as Block[]).sort((a, b) => a.position - b.position));
+    setFocus((f) => ({ id: (data as Block).id, on: "fala", n: (f?.n ?? 0) + 1 }));
   }
 
   // Só guarda o que tem começo: sem ele, o roteiro não tem de onde partir. O texto volta a ser começo, meio e fim pelos parágrafos.
@@ -771,14 +961,22 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
     setReview((r) => (r ? { ...r, suggestions: r.suggestions.filter((s) => s.blockId !== block.id) } : r));
   }
 
+  // As partes da cena desta parte (a cena inteira, do cabeçalho até antes da próxima).
+  const partsOf = (block: Block) => {
+    const scene = scenes[sceneAt(blocks.findIndex((b) => b.id === block.id))];
+    return scene ? blocks.slice(scene.start, scene.end + 1) : [block];
+  };
+
   // O ajuste não troca o texto sozinho: ele aparece como sugestão, e a pessoa escolhe entre o ajuste e o dela.
+  // Vale para a cena inteira: as partes dela vão juntas e, se a pessoa usar o ajuste, viram uma só.
   async function rewrite(block: Block, request: string) {
+    const parts = partsOf(block);
     setBusy(block.id);
     setError(null);
     try {
-      const data = await callApi({ videoId: id, mode: "bloco", blockId: block.id, request, preview: true });
+      const data = await callApi({ videoId: id, mode: "bloco", blockId: block.id, blockIds: parts.map((p) => p.id), request, preview: true });
       const p = data.preview as Pick<ScriptBlock, "speech" | "on_screen" | "action">;
-      setAdjusts((a) => ({ ...a, [block.id]: { block: 0, blockId: block.id, speech: p.speech, on_screen: p.on_screen, action: p.action, reason: "", request } }));
+      setAdjusts((a) => ({ ...a, [block.id]: { block: 0, blockId: block.id, speech: p.speech, on_screen: p.on_screen, action: p.action, reason: "", request, parts: parts.map((x) => x.id) } }));
     } catch (err) {
       setError((err as Error).message);
     }
@@ -790,12 +988,14 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
     if (!adj) return;
     if (accept) {
       const patch = { speech: adj.speech, on_screen: adj.on_screen, action: adj.action };
-      const { error } = await createClient().from("script_blocks").update(patch).eq("id", block.id);
-      if (error) {
+      const others = adj.parts.filter((x) => x !== block.id);
+      const db = createClient();
+      const [up, del] = await Promise.all([db.from("script_blocks").update(patch).eq("id", block.id), others.length ? db.from("script_blocks").delete().in("id", others) : Promise.resolve({ error: null })]);
+      if (up.error || del.error) {
         setError("Não deu para usar o ajuste. Tente de novo.");
         return;
       }
-      setBlocks((list) => list.map((b) => (b.id === block.id ? { ...b, ...patch } : b)));
+      setBlocks((list) => list.filter((b) => !others.includes(b.id)).map((b) => (b.id === block.id ? { ...b, ...patch } : b)));
     }
     setAdjusts((a) => {
       const next = { ...a };
@@ -845,7 +1045,68 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
       return;
     }
     await reorder([...blocks.slice(0, end + 1), { ...(data as Block), same_scene: false }, ...blocks.slice(end + 1)]);
-    setFresh((data as Block).id);
+    setFocus((f) => ({ id: (data as Block).id, on: "fala", n: (f?.n ?? 0) + 1 }));
+  }
+
+  // Nova fala: no fim da cena, na última parte dela.
+  function newLine(first: Block) {
+    const parts = partsOf(first);
+    setFocus((f) => ({ id: parts[parts.length - 1].id, on: "fala", n: (f?.n ?? 0) + 1 }));
+  }
+
+  // Nova ação: uma parte nova no fim da cena, que continua a mesma cena, com o cursor na ação.
+  // Depois, se quiser, a pessoa leva a ação para outro lugar em "Mover falas e ações".
+  async function newAction(first: Block) {
+    const parts = partsOf(first);
+    const last = parts[parts.length - 1];
+    const end = blocks.findIndex((b) => b.id === last.id);
+    setBusy("adicionar");
+    setError(null);
+    const { data, error } = await createClient()
+      .from("script_blocks")
+      .insert({ video_id: id, position: last.position + 1, kind: last.kind, label: null, speech: "", on_screen: "", action: "", heading: first.heading ?? null, same_scene: true })
+      .select()
+      .single();
+    setBusy(null);
+    if (error || !data) {
+      setError("Não deu para adicionar a ação. Tente de novo.");
+      return;
+    }
+    await reorder([...blocks.slice(0, end + 1), { ...(data as Block), same_scene: true }, ...blocks.slice(end + 1)]);
+    setFocus((f) => ({ id: (data as Block).id, on: "acao", n: (f?.n ?? 0) + 1 }));
+  }
+
+  // Mover falas e ações: a lista na ordem nova volta a ser partes. As partes que já existiam são
+  // reaproveitadas (os planos ligados a elas ficam); as que sobram saem; as que faltam entram.
+  async function saveOrganized(first: Block, items: SceneItem[]) {
+    const parts = partsOf(first);
+    const shape = reshapeScene(parts, partsFromItems(items));
+    setBusy("mover");
+    setError(null);
+    const db = createClient();
+    const inserted = shape.insert.length
+      ? await db
+          .from("script_blocks")
+          .insert(shape.insert.map((p, i) => ({ video_id: id, position: parts[parts.length - 1].position + 1 + i, kind: "conteudo", label: null, on_screen: "", heading: first.heading ?? null, same_scene: true, ...p })))
+          .select()
+      : { data: [], error: null };
+    const results = await Promise.all([
+      ...shape.update.map(({ id: partId, ...patch }) => db.from("script_blocks").update(patch).eq("id", partId)),
+      ...(shape.remove.length ? [db.from("script_blocks").delete().in("id", shape.remove)] : []),
+    ]);
+    setBusy(null);
+    if (inserted.error || results.some((r) => r.error)) {
+      // Parte do caminho pode ter ido: o banco é quem sabe como ficou.
+      const { data } = await db.from("script_blocks").select("*").eq("video_id", id).order("position");
+      if (data) setBlocks(data as Block[]);
+      setError("Não deu para salvar a ordem nova. Confira a cena e tente de novo.");
+      return;
+    }
+    const start = blocks.findIndex((b) => b.id === parts[0].id);
+    const added = ((inserted.data ?? []) as Block[]).sort((x, y) => x.position - y.position);
+    const scene = [...shape.update.map((u) => ({ ...parts.find((p) => p.id === u.id)!, ...u })), ...added];
+    await reorder([...blocks.slice(0, start), ...scene, ...blocks.slice(start + parts.length)]);
+    setOrganizing(null);
   }
 
   // Troca a cena inteira de lugar com a vizinha.
@@ -860,7 +1121,6 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
 
   async function copy() {
     if (!video) return;
-    const solo = isSolo(video.resources ?? []);
     const text = scriptAsText(video.title ?? "Roteiro", blocks, {
       places: blocks.map((b) => b.heading || places[b.id] || null),
       speakers: blocks.map((b) => speakerOf(b, people, solo, creator)),
@@ -925,7 +1185,7 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
     for (const w of written) if (typeof w === "string" && w.trim() && !known.some((k) => isMe(w, k))) known.push(w.trim());
     return known;
   })();
-  const alerts = video ? checkScript(blocks, video.duration_s, video.objective).filter((c) => c.level !== "ok") : [];
+  const solo = isSolo(video?.resources ?? []);
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -999,32 +1259,6 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
               </section>
             )}
 
-            {blocks.some((b) => hasCut(b.action)) && (
-              <div className="flex flex-col gap-2 rounded-2xl border border-border p-4">
-                <p className="text-sm leading-relaxed">
-                  {(() => {
-                    const n = blocks.flatMap((b, i) => (hasCut(b.action) ? [i + 1] : []));
-                    return n.length === 1 ? `A cena ${n[0]} tem um CORTE: são duas cenas numa só.` : `As cenas ${n.slice(0, -1).join(", ")} e ${n.at(-1)} têm um CORTE: cada uma junta duas cenas.`;
-                  })()}
-                </p>
-                <button type="button" onClick={splitScenes} disabled={busy !== null} className="flex min-h-11 items-center self-start text-sm font-semibold underline disabled:opacity-40">
-                  {busy === "separar" ? "Separando…" : "Separar as cenas"}
-                </button>
-              </div>
-            )}
-
-            {/* Só o que precisa de atenção: o que está certo não ocupa a tela. */}
-            {blocks.length > 0 && alerts.length > 0 && (
-              <ul className="flex flex-col gap-2 rounded-2xl border border-border p-4" aria-label="Revisão do roteiro">
-                {alerts.map((c) => (
-                  <li key={c.text} className="flex gap-2.5 text-sm leading-relaxed">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" strokeWidth={1.75} aria-hidden="true" />
-                    {c.text}
-                  </li>
-                ))}
-              </ul>
-            )}
-
             {blocks.length > 0 && !review && (
               <button
                 type="button"
@@ -1055,39 +1289,82 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
             {blocks.length > 0 && (
               // Uma folha só, como um roteiro: as cenas se separam pelo cabeçalho, sem caixas nem linhas.
               <div className="flex flex-col gap-8 rounded-2xl bg-card px-4 pb-3 pt-5">
-            {sceneGroups(blocks).map((g, i) => ({ g, b: blocks[i], i })).map(({ g, b, i }) => (
-              <BlockCard
-                scene={g}
-                key={b.id}
-                block={b}
-                index={i}
-                busy={busy !== null}
-                cast={castNames}
-                speaker={speakerOf(b, people, isSolo(video.resources ?? []), creator)}
-                quick={QUICK_BLOCK[(video.objective ?? "crescer") as Objective]}
-                suggestion={adjusts[b.id] ?? review?.suggestions.find((s) => s.blockId === b.id)}
-                adjust={adjusts[b.id]?.request}
-                onSuggestion={(accept) => (adjusts[b.id] ? decideAdjust(b, accept) : decide(b, accept))}
-                onAddAfter={() => addAfter(b)}
-                onMove={{
-                  up: sceneAt(i) > 0 ? () => moveScene(b, -1) : undefined,
-                  down: sceneAt(i) < scenes.length - 1 ? () => moveScene(b, 1) : undefined,
-                }}
-                onSave={(field, value) => saveField(b, field, value)}
-                onRewrite={(request) => rewrite(b, request)}
-                onRemove={blocks.length > 1 ? () => removeBlock(b) : undefined}
-                autoFocus={b.id === fresh}
-                place={places[b.id] ?? null}
-              />
-            ))}
-                <button type="button" onClick={addBlock} disabled={busy !== null} aria-label="Adicionar cena" className="flex min-h-12 items-center gap-1.5 self-start text-sm font-semibold disabled:opacity-40">
+            {sceneGroups(blocks).map((g, i) => {
+              const b = blocks[i];
+              const scene = scenes[sceneAt(i)];
+              const parts = blocks.slice(scene.start, scene.end + 1);
+              // Movendo falas e ações: a cena inteira vira a lista de cartões, no lugar das partes dela.
+              if (organizing && parts[0].id === organizing) {
+                if (!g.show) return null;
+                return (
+                  <SceneOrganizer
+                    key={`mover-${b.id}`}
+                    number={g.number}
+                    heading={sceneHeading(g.number, b.heading || places[b.id])}
+                    items={sceneItems(parts)}
+                    lineOf={(item) => {
+                      const part = parts.find((p) => speechLines(p.speech).some((l) => l.raw === item.text)) ?? b;
+                      return dialogueOf(item.text, speakerOf(part, people, solo, creator), castNames)[0] ?? { who: null, text: item.text };
+                    }}
+                    busy={busy === "mover"}
+                    onDone={(items) => saveOrganized(b, items)}
+                    onCancel={() => setOrganizing(null)}
+                  />
+                );
+              }
+              return (
+                <BlockCard
+                  scene={g}
+                  key={b.id}
+                  block={b}
+                  busy={busy !== null}
+                  cast={castNames}
+                  speaker={speakerOf(b, people, solo, creator)}
+                  quick={QUICK_BLOCK[(video.objective ?? "crescer") as Objective]}
+                  suggestion={adjusts[b.id] ?? review?.suggestions.find((s) => s.blockId === b.id)}
+                  adjust={adjusts[b.id]?.request}
+                  onSuggestion={(accept) => (adjusts[b.id] ? decideAdjust(b, accept) : decide(b, accept))}
+                  onAddAfter={() => addAfter(b)}
+                  onMove={{
+                    up: sceneAt(i) > 0 ? () => moveScene(b, -1) : undefined,
+                    down: sceneAt(i) < scenes.length - 1 ? () => moveScene(b, 1) : undefined,
+                  }}
+                  sceneTools={
+                    g.show
+                      ? {
+                          onNewLine: () => newLine(b),
+                          onNewAction: () => newAction(b),
+                          onOrganize: sceneItems(parts).length > 1 ? () => { setFocus(null); setOrganizing(b.id); } : undefined,
+                        }
+                      : undefined
+                  }
+                  onEmpty={g.show ? undefined : () => dropEmpty(b)}
+                  onSave={(field, value) => saveField(b, field, value)}
+                  onRewrite={(request) => rewrite(b, request)}
+                  onRemove={scenes.length > 1 ? () => removeScene(b) : undefined}
+                  focus={focus?.id === b.id ? focus : undefined}
+                  talkedBefore={blocks.slice(scene.start, i).flatMap((x) => dialogueOf(x.speech, speakerOf(x, people, solo, creator), castNames).map((l) => l.who))}
+                  place={places[b.id] ?? null}
+                />
+              );
+            })}
+                {/* A chamada final só é cobrada em vídeo de venda, e aqui no fim, onde ela entraria. */}
+                {missingCall(blocks, video.objective) && (
+                  <div className="flex flex-col gap-1 border-t border-border pt-4">
+                    <p className="text-sm leading-relaxed">Falta a chamada final: diga o que a pessoa faz para comprar.</p>
+                    <button type="button" onClick={() => addBlock("chamada")} disabled={busy !== null} className="flex min-h-11 items-center self-start text-sm font-semibold underline disabled:opacity-40">
+                      Escrever a chamada
+                    </button>
+                  </div>
+                )}
+                <button type="button" onClick={() => addBlock()} disabled={busy !== null} aria-label="Adicionar cena" className="flex min-h-12 items-center gap-1.5 self-start text-sm font-semibold disabled:opacity-40">
                   <Plus className="size-4" strokeWidth={2} aria-hidden="true" />
                   Cena
                 </button>
               </div>
             )}
 
-            {busy && busy !== "rascunho" && busy !== "seguir" && busy !== "revisar" && busy !== "adicionar" && busy !== "historia" && busy !== "separar" && <p className="label-set text-muted-foreground"><Thinking label="Reescrevendo a parte" /></p>}
+            {busy && busy !== "rascunho" && busy !== "seguir" && busy !== "revisar" && busy !== "adicionar" && busy !== "historia" && busy !== "mover" && <p className="label-set text-muted-foreground"><Thinking label="Reescrevendo a parte" /></p>}
             {error && (
               <p role="alert" className="rounded-2xl border border-destructive/40 bg-card p-4 text-sm text-destructive">
                 {error}
@@ -1132,8 +1409,11 @@ export default function RoteiroPage({ params }: { params: Promise<{ id: string }
       {removed && (
         <div role="status" className="fixed inset-x-4 bottom-24 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-full bg-foreground py-1.5 pl-5 pr-1.5 text-sm font-semibold text-background">
           <span>
-            Cena {removed.index + 1} excluída
-            {shotCount[removed.block.id] ? ` com ${shotCount[removed.block.id] === 1 ? "1 plano" : `${shotCount[removed.block.id]} planos`}` : ""}
+            Cena {removed.number} excluída
+            {(() => {
+              const n = removed.parts.reduce((sum, p) => sum + (shotCount[p.id] ?? 0), 0);
+              return n ? ` com ${n === 1 ? "1 plano" : `${n} planos`}` : "";
+            })()}
           </span>
           <button type="button" onClick={undoRemoval} className="min-h-11 rounded-full px-4 underline">
             Desfazer

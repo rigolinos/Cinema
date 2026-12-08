@@ -1,5 +1,5 @@
 // Editor do roteiro: nomes do roteiro colado como NOME, nova cena depois de qualquer cena, mudar a ordem,
-// e o Ajustar como sugestão (nada muda sem escolher). Supabase de mentira, IA simulada.
+// e o Ajustar como sugestão (nada muda sem escolher), valendo para a cena inteira. Supabase de mentira, IA simulada.
 import path from "node:path";
 import { APP, abrir, check, estado, reset } from "./base-mock.mjs";
 
@@ -24,7 +24,7 @@ const blocks = [
 await reset({ videos, blocks, shots: [] });
 const abrirRoteiro = async () => {
   await p.goto(`${APP}/video/v1/roteiro`, { waitUntil: "networkidle" });
-  await p.getByLabel("O que acontece na cena 1").waitFor();
+  await p.getByLabel("O que acontece na cena 1").first().waitFor();
 };
 await abrirRoteiro();
 const cabecalhos = async () => (await p.getByRole("article").locator("h2").allInnerTexts()).join("|");
@@ -38,7 +38,7 @@ check("cenas com a continuação agrupada", (await cabecalhos()) === "1. INT. CO
 // ── Nova cena depois da cena 1 (que tem duas partes): entra depois da parte que continua
 await p.getByRole("button", { name: "Opções da cena 1" }).click();
 await p.getByRole("menuitem", { name: "Nova cena depois desta" }).click();
-await p.getByLabel("O que acontece na cena 5").waitFor();
+await p.getByLabel("O que acontece na cena 4").waitFor();
 let e = await estado();
 let ordem = e.blocks.filter((x) => x.video_id === "v1").sort((a, c) => a.position - c.position).map((x) => x.id.startsWith("novo") ? "nova" : x.id);
 check("nova cena entra depois da cena inteira", ordem.join(",") === "c1,c2,nova,c3,c4", ordem.join(","));
@@ -48,7 +48,7 @@ await p.screenshot({ path: path.join(out, "ca-1-nova-cena.png"), fullPage: true 
 // ── Mover o refeitório para cima (troca com a cena nova)
 await reset({ videos, blocks, shots: [] });
 await abrirRoteiro();
-await p.getByRole("button", { name: "Opções da cena 3" }).click();
+await p.getByRole("button", { name: "Opções da cena 2" }).click();
 await p.getByRole("menuitem", { name: "Mover para cima" }).click();
 await p.waitForTimeout(400);
 check("refeitório sobe e a cena do corredor desce inteira", (await cabecalhos()) === "1. INT. REFEITÓRIO – DIA|2. INT. CORREDOR – DIA|3. INT. CARRO – DIA", await cabecalhos());
@@ -78,5 +78,12 @@ await p.getByRole("button", { name: "Usar ajuste" }).click();
 await p.waitForTimeout(300);
 e = await estado();
 check("Usar ajuste troca e grava", (await p.getByLabel("Fala de Personagem 1 na cena 1").inputValue()) === "Por que todo mundo tá me olhando?" && e.blocks.find((x) => x.id === "c1").speech === "Personagem 1: Por que todo mundo tá me olhando?");
+// A cena 1 tinha duas partes: o ajuste foi da cena inteira, e ela vira uma parte só.
+const pedido = p.waitForRequest((r) => r.url().includes("/api/roteiro"));
+check("a parte que continuava a cena sai junto", !e.blocks.some((x) => x.id === "c2") && (await p.getByLabel("O que acontece na cena 1").count()) === 1);
+await p.getByRole("button", { name: "Pedir ajuste na cena 2" }).click();
+await p.getByRole("button", { name: "Mais curto" }).click();
+const corpo = (await pedido).postDataJSON();
+check("o ajuste pede a cena inteira", JSON.stringify(corpo.blockIds) === JSON.stringify(["c3"]), JSON.stringify(corpo.blockIds));
 check("sem erros", erros.length === 0, erros.join(" | "));
 await b.close();

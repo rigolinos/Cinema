@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   blockSeconds,
-  checkScript,
+  missingCall,
+  asksForScreenText,
+  mergeParts,
+  sceneItems,
+  partsFromItems,
+  reshapeScene,
   maxWords,
   normalizeSuggestions,
   scriptForPrompt,
@@ -18,7 +23,6 @@ import {
   normalizeHeading,
   sceneHeading,
   sceneGroups,
-  hasCut,
   splitCuts,
   timeline,
   totalSeconds,
@@ -62,22 +66,22 @@ describe("tempo", () => {
   });
 });
 
-describe("checkScript", () => {
-  it("roteiro com gancho curto e chamada final não tem aviso, curto ou no tempo", () => {
-    expect(checkScript([b("gancho", words(8)), b("conteudo", words(40)), b("chamada", words(8))], 30)).toEqual([]);
-    expect(checkScript([b("gancho", words(5)), b("chamada", words(3))], 60)).toEqual([]);
+describe("chamada final", () => {
+  it("só é cobrada em vídeo de venda, e só quando falta", () => {
+    expect(missingCall([b("gancho", "x"), b("virada", "y")], "vender")).toBe(true);
+    expect(missingCall([b("gancho", "x"), b("chamada", "Link na bio")], "vender")).toBe(false);
+    for (const o of ["divertir", "ensinar", "crescer", null]) expect(missingCall([b("gancho", "x")], o)).toBe(false);
+    expect(missingCall([], "vender")).toBe(false);
   });
+});
 
-  it("avisa tempo estourado, gancho longo e falta de chamada", () => {
-    const checks = checkScript([b("gancho", words(15)), b("conteudo", words(120))], 30);
-    expect(checks.map((c) => c.text).join(" ")).toMatch(/Passou bastante do tempo/);
-    expect(checks.map((c) => c.text).join(" ")).toMatch(/Gancho longo \(15 palavras\)/);
-    expect(checks.map((c) => c.text).join(" ")).toMatch(/Sem chamada final/);
-  });
-
-  it("avisa quando falta o gancho ou ele não é o primeiro", () => {
-    expect(checkScript([b("conteudo", "x"), b("chamada", "y")], null)[0].text).toMatch(/Falta o gancho/);
-    expect(checkScript([b("conteudo", "x"), b("gancho", "y"), b("chamada", "z")], null)[0].text).toMatch(/primeira cena/);
+describe("texto na tela só quando pedido", () => {
+  it("reconhece quem fala em tela, legenda, título, letreiro ou POV", () => {
+    expect(asksForScreenText("quero uma legenda em cada cena")).toBe(true);
+    expect(asksForScreenText(null, "POV: você na fila do banco")).toBe(true);
+    expect(asksForScreenText("Coloca um título no começo")).toBe(true);
+    expect(asksForScreenText("Natasha discute com a Kira", "", null)).toBe(false);
+    expect(asksForScreenText("telefone tocando")).toBe(false);
   });
 });
 
@@ -125,6 +129,19 @@ describe("sugestões e contexto", () => {
     expect(r.suggestions).toEqual([{ block: 1, speech: "Você erra isso todo dia", on_screen: "", action: "", reason: "Prende antes." }]);
   });
 
+  it("a sugestão não inventa texto na tela onde a pessoa não pôs", () => {
+    const r = normalizeSuggestions(
+      {
+        suggestions: [
+          { block: 1, speech: "Oi gente, hoje vou falar", on_screen: "A GUERRA", reason: "Só pôs título." },
+          { block: 2, speech: "Erro 1, o pior", on_screen: "ERRO 1", reason: "Mais forte." },
+        ],
+      },
+      [b("gancho", "Oi gente, hoje vou falar"), b("conteudo", "Erro 1", { on_screen: "1" })],
+    );
+    expect(r.suggestions.map((s) => [s.block, s.on_screen])).toEqual([[2, "ERRO 1"]]);
+  });
+
   it("o roteiro vai numerado a partir de 1, com o bloco a mudar marcado", () => {
     const text = scriptForPrompt(blocks, 1);
     expect(text).toContain("1. [gancho] FALA: Oi gente");
@@ -137,10 +154,6 @@ describe("sugestões e contexto", () => {
     expect(maxWords(15)).toBe(35);
   });
 
-  it("em Divertir a chamada final é opcional", () => {
-    const checks = checkScript([b("gancho", words(8)), b("virada", words(30))], 15, "divertir");
-    expect(checks.map((c) => c.text).join(" ")).not.toMatch(/Sem chamada final/);
-  });
 });
 
 describe("scriptAsText", () => {
@@ -309,11 +322,6 @@ describe("cabeçalho da cena", () => {
 
 describe("CORTE dentro de uma cena", () => {
   const acao = "Natasha sai do carro e trava ele. CORTE. Natasha está na esquina e aperta o controle de novo.";
-  it("acha a cena com duas cenas dentro, mas não o corte de cabelo", () => {
-    expect(hasCut(acao)).toBe(true);
-    expect(hasCut("Ela mostra o corte de cabelo novo.")).toBe(false);
-    expect(hasCut("Corta para a cozinha.")).toBe(false);
-  });
   it("separa em cenas, com a fala na primeira", () => {
     const partes = splitCuts([b("gancho", "Oi", { action: acao, on_screen: "POV" })]);
     expect(partes.map((p) => [p.kind, p.action, p.speech, p.on_screen])).toEqual([
@@ -332,5 +340,63 @@ describe("cena que continua no roteiro da IA", () => {
       { kind: "chamada", heading: "", action: "D" },
     ] });
     expect(blocks.map((x) => x.same_scene)).toEqual([false, true, false, false]);
+  });
+});
+
+describe("mover falas e ações dentro da cena", () => {
+  const cena = [
+    { id: "a", ...b("gancho", "Natasha: Eu não falei isso\nKira: Falou sim!", { action: "Natasha e Kira no sofá." }) },
+    { id: "b", ...b("conteudo", "Kira: Eu tava do seu lado", { action: "" }) },
+    { id: "c", ...b("virada", "", { action: "Natasha fica sem graça.", on_screen: "FLASHBACK" }) },
+  ];
+
+  it("a cena vira uma lista na ordem em que acontece", () => {
+    expect(sceneItems(cena)).toEqual([
+      { kind: "acao", text: "Natasha e Kira no sofá." },
+      { kind: "fala", text: "Natasha: Eu não falei isso" },
+      { kind: "fala", text: "Kira: Falou sim!" },
+      { kind: "fala", text: "Kira: Eu tava do seu lado" },
+      { kind: "acao", text: "Natasha fica sem graça." },
+    ]);
+  });
+
+  it("a lista volta a ser partes: cada ação abre uma parte, as falas ficam depois dela", () => {
+    const items = sceneItems(cena);
+    // A ação do fim sobe para o meio da conversa.
+    const moved = [items[0], items[1], items[4], items[2], items[3]];
+    expect(partsFromItems(moved)).toEqual([
+      { action: "Natasha e Kira no sofá.", speech: "Natasha: Eu não falei isso" },
+      { action: "Natasha fica sem graça.", speech: "Kira: Falou sim!\nKira: Eu tava do seu lado" },
+    ]);
+    // Fala antes de qualquer ação; duas ações seguidas ficam separadas.
+    expect(partsFromItems([items[1], items[0], items[4]])).toEqual([
+      { action: "", speech: "Natasha: Eu não falei isso" },
+      { action: "Natasha e Kira no sofá.", speech: "" },
+      { action: "Natasha fica sem graça.", speech: "" },
+    ]);
+  });
+
+  it("reaproveita as partes que já existiam e não perde o texto na tela da que sai", () => {
+    const r = reshapeScene(cena, [
+      { action: "A", speech: "x" },
+      { action: "B", speech: "y" },
+    ]);
+    expect(r.update).toEqual([
+      { id: "a", action: "A", speech: "x", on_screen: "FLASHBACK", same_scene: false },
+      { id: "b", action: "B", speech: "y", on_screen: "", same_scene: true },
+    ]);
+    expect(r.remove).toEqual(["c"]);
+    expect(r.insert).toEqual([]);
+    const more = reshapeScene(cena.slice(0, 1), [{ action: "A", speech: "" }, { action: "B", speech: "" }]);
+    expect(more.insert).toEqual([{ action: "B", speech: "" }]);
+  });
+
+  it("o ajuste da cena inteira junta as partes num bloco só", () => {
+    expect(mergeParts(cena)).toMatchObject({
+      kind: "gancho",
+      action: "Natasha e Kira no sofá. Natasha fica sem graça.",
+      speech: "Natasha: Eu não falei isso\nKira: Falou sim!\nKira: Eu tava do seu lado",
+      on_screen: "FLASHBACK",
+    });
   });
 });

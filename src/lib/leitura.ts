@@ -5,15 +5,16 @@
 import { normalizeHeading, type BlockKind, type ScriptBlock } from "./roteiro";
 import type { Segment } from "./organizar";
 
-export type ReadingKind = "fala" | "tela" | "acao" | "camera";
-export const READING_KINDS: ReadingKind[] = ["fala", "tela", "acao", "camera"];
+// titulo: a linha que só dá nome ao vídeo ("Quando você percebe que…"). Vira o título do vídeo, não texto na tela.
+export type ReadingKind = "fala" | "tela" | "acao" | "camera" | "titulo";
+export const READING_KINDS: ReadingKind[] = ["fala", "tela", "acao", "camera", "titulo"];
 
 export interface ReadingItem {
   n: number;
   kind: ReadingKind;
   speaker: string | null; // só em fala, quando o roteiro diz quem fala
   text: string;
-  scene: number; // a cena que a pessoa marcou no texto (CENA 1, CENA 2…); 0 quando ela não marcou
+  scene: number; // a cena (um lugar e um momento): a que a pessoa marcou ou a que a IA contou; 0 quando não veio
 }
 
 export interface Reading {
@@ -96,13 +97,21 @@ function itemText(item: ReadingItem, named: boolean): string {
 
 // O que a segunda chamada recebe: os itens numerados, com o tipo e quem fala.
 export function readingSegments(reading: Reading): string {
-  return reading.items
+  return parted(reading)
     .map((i) => `${i.n}. [${i.scene ? `cena ${i.scene} · ` : ""}${i.kind}${i.speaker ? ` · ${i.speaker}` : ""}] ${i.text}`)
     .join("\n");
 }
 
 const KINDS: BlockKind[] = ["gancho", "contexto", "conteudo", "virada", "chamada"];
-const FIELD: Record<ReadingKind, "speech" | "on_screen" | "action"> = { fala: "speech", tela: "on_screen", acao: "action", camera: "action" };
+const FIELD: Record<Exclude<ReadingKind, "titulo">, "speech" | "on_screen" | "action"> = { fala: "speech", tela: "on_screen", acao: "action", camera: "action" };
+
+// O que entra nas partes: tudo menos o título, que vai para o título do vídeo.
+const parted = (reading: Reading) => reading.items.filter((i): i is ReadingItem & { kind: Exclude<ReadingKind, "titulo"> } => i.kind !== "titulo");
+
+// O título que a pessoa deu ao vídeo na primeira linha, se deu.
+export function readingTitle(reading: Reading | null | undefined): string {
+  return reading?.items.find((i) => i.kind === "titulo")?.text.replace(/[.!]+$/, "").slice(0, 140) ?? "";
+}
 
 // Remonta as partes: a IA diz a parte de cada item; o campo vem do tipo que a leitura já deu.
 // Devolve null se a divisão não fecha (item faltando, repetido, valor desconhecido).
@@ -122,7 +131,8 @@ export function assembleFromReading(reading: Reading, raw: unknown): Omit<Script
     if (!Number.isInteger(n) || !Number.isInteger(block) || block < 1 || byN.has(n) || !KINDS.includes(x.kind as BlockKind)) return null;
     byN.set(n, { block, kind: x.kind as BlockKind });
   }
-  if (byN.size !== reading.items.length || reading.items.some((i) => !byN.has(i.n))) return null;
+  const items = parted(reading);
+  if (items.length === 0 || byN.size !== items.length || items.some((i) => !byN.has(i.n))) return null;
 
   const named = talkers(reading) > 1;
   const marked = reading.items.some((i) => i.scene > 0);
@@ -132,8 +142,9 @@ export function assembleFromReading(reading: Reading, raw: unknown): Omit<Script
     marked
       ? reading.headings[item.scene - 1] || `CENA ${item.scene}`
       : (Array.isArray(partHeadings) ? normalizeHeading(partHeadings[block - 1]) : null) || `CENA ${block}`;
-  const blocks: (Omit<ScriptBlock, "id"> & { key: string; heading: string; same_scene: boolean })[] = [];
-  for (const item of reading.items) {
+  const blocks: (Omit<ScriptBlock, "id"> & { key: string; scene: number; heading: string; same_scene: boolean })[] = [];
+  const generic = (h: string) => /^CENA \d+$/.test(h);
+  for (const item of items) {
     const c = byN.get(item.n)!;
     const key = marked ? `${item.scene}:${c.block}` : String(c.block);
     const field = FIELD[item.kind];
@@ -141,11 +152,14 @@ export function assembleFromReading(reading: Reading, raw: unknown): Omit<Script
     const actionAfterTalk = current !== undefined && current.key === key && field === "action" && Boolean(current.speech);
     if (!current || current.key !== key || actionAfterTalk) {
       const label = !actionAfterTalk && Array.isArray(labels) ? clip(labels[c.block - 1], 40) || null : null;
-      const heading = headingOf(item, c.block);
+      let heading = headingOf(item, c.block);
       const prev = blocks.at(-1);
-      // Continua a cena: a ação depois da fala, ou (sem cenas marcadas) a parte seguinte no mesmo lugar.
-      const same = Boolean(prev) && (actionAfterTalk || (!marked && prev!.heading === heading && !/^CENA \d+$/.test(heading)));
-      current = { key, kind: c.kind, label, speech: "", on_screen: "", action: "", heading, same_scene: same };
+      // Cena é um lugar e um momento, não um pedaço da história: as partes que a IA separou (gancho,
+      // contexto, virada…) continuam a mesma cena. Com cenas numeradas, enquanto o número não muda;
+      // sem número, enquanto o lugar não muda (sem lugar claro, também continua).
+      const same = prev !== undefined && (marked ? prev.scene === item.scene : actionAfterTalk || generic(heading) || generic(prev.heading) || prev.heading === heading);
+      if (same && generic(heading)) heading = prev!.heading;
+      current = { key, scene: item.scene, kind: c.kind, label, speech: "", on_screen: "", action: "", heading, same_scene: same };
       blocks.push(current);
     }
     const text = itemText(item, named);
@@ -158,7 +172,7 @@ export function assembleFromReading(reading: Reading, raw: unknown): Omit<Script
 // Sem a segunda chamada: os itens da leitura, já corrigidos, entram como trechos na divisão simples.
 export function readingAsSegments(reading: Reading): Segment[] {
   const named = talkers(reading) > 1;
-  return reading.items.map((i) => ({ n: i.n, text: itemText(i, named) }));
+  return parted(reading).map((i) => ({ n: i.n, text: itemText(i, named) }));
 }
 
 // O que os outros passos recebem: o resumo, o tom, quem aparece e as indicações de câmera da própria pessoa.
@@ -166,6 +180,7 @@ export function readingLines(reading: Reading | null | undefined): string[] {
   if (!reading) return [];
   const camera = reading.items.filter((i) => i.kind === "camera").map((i) => i.text);
   return [
+    readingTitle(reading) !== "" && `Título que a pessoa deu: ${readingTitle(reading)}`,
     reading.summary && `Do que trata: ${reading.summary}`,
     reading.tone && `Tom: ${reading.tone}`,
     reading.people.length > 0 && `Quem aparece: ${reading.people.join(", ")}`,

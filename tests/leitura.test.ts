@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assembleFromReading, faithful, normalizeReading, readingAsSegments, readingLines, readingSegments, type Reading } from "@/lib/leitura";
+import { assembleFromReading, faithful, normalizeReading, readingAsSegments, readingLines, readingSegments, readingTitle, type Reading } from "@/lib/leitura";
 import { assembleTask, readingTask } from "@/lib/prompts/tarefas";
 
 const pasted = `como as noticias correm na minha escola
@@ -43,6 +43,8 @@ describe("leitura do roteiro colado", () => {
     expect(faithful(rewritten, pasted)).toBe(false);
   });
 
+  // Sem cena numerada e sem lugar claro, a segunda parte continua a primeira: cena é lugar e momento,
+  // não pedaço da história (gancho, contexto…).
   it("monta as partes: campo pelo tipo, nome na frente quando há conversa, câmera entre parênteses", () => {
     const blocks = assembleFromReading(reading, {
       labels: ["A notícia", "A fofoca"],
@@ -72,8 +74,8 @@ describe("leitura do roteiro colado", () => {
         speech: "Natasha: Amiga, nem sabe o que eu vi agora.\nKira: O quê?\nNatasha: A Manu e o Lorenzo se pegando no pau lá na quadra de basquete.",
         on_screen: "",
         action: "",
-        heading: "CENA 2",
-        same_scene: false,
+        heading: "CENA 1",
+        same_scene: true,
       },
     ]);
   });
@@ -123,6 +125,50 @@ describe("leitura do roteiro colado", () => {
     expect(blocks[1]).toMatchObject({ action: "Personagem 2 ergue o celular e mostra pra Personagem 1.", speech: "", label: null });
     expect(blocks[1].heading).toBe(blocks[0].heading);
     expect(blocks.map((b) => b.same_scene)).toEqual([false, true, false, false, false, false]);
+  });
+
+  it("partes da IA na mesma cena numerada continuam a cena; sem número, só um lugar novo abre outra", () => {
+    // A IA separou a cena 1 em duas partes (gancho e contexto): continua uma cena só.
+    const parts = assembleFromReading(marcado, { items: marcado.items.map((i) => ({ n: i.n, block: i.n <= 2 ? 1 : i.scene + 1, kind: "conteudo" })) })!;
+    expect(parts.slice(0, 2).map((b) => b.same_scene)).toEqual([false, true]);
+    // Sem número de cena: o flashback com lugar próprio abre cena; a volta sem lugar claro continua a anterior.
+    const solto = normalizeReading({
+      items: [
+        { kind: "fala", speaker: "Ana", text: "Eu não falei isso." },
+        { kind: "fala", speaker: "Bia", text: "Falou sim." },
+        { kind: "fala", speaker: "Ana", text: "Só fui porque tinha bolo." },
+      ],
+    }) as Reading;
+    const flash = assembleFromReading(solto, {
+      headings: ["INT. SALA – DIA", "INT. FESTA – NOITE (FLASHBACK)", ""],
+      items: [
+        { n: 1, block: 1, kind: "gancho" },
+        { n: 2, block: 1, kind: "gancho" },
+        { n: 3, block: 2, kind: "virada" },
+      ],
+    })!;
+    expect(flash.map((b) => [b.heading, b.same_scene])).toEqual([
+      ["INT. SALA – DIA", false],
+      ["INT. FESTA – NOITE (FLASHBACK)", false],
+    ]);
+  });
+
+  it("a linha que dá nome ao vídeo vira o título, não texto na tela", () => {
+    const comTitulo = normalizeReading({
+      items: [
+        { scene: 1, kind: "titulo", text: "Quando você percebe que perdeu a discussão." },
+        { scene: 1, kind: "fala", speaker: "Lia", text: "Eu nunca disse isso." },
+        { scene: 1, kind: "fala", speaker: "Teco", text: "Disse sim (bem calmo)." },
+      ],
+    }) as Reading;
+    expect(readingTitle(comTitulo)).toBe("Quando você percebe que perdeu a discussão");
+    expect(readingSegments(comTitulo).split("\n").map((l) => l.slice(0, 2))).toEqual(["2.", "3."]);
+    const parts = assembleFromReading(comTitulo, { items: [{ n: 2, block: 1, kind: "gancho" }, { n: 3, block: 1, kind: "gancho" }] })!;
+    expect(parts).toHaveLength(1);
+    expect(parts[0].on_screen).toBe("");
+    expect(parts[0].speech).toBe("Lia: Eu nunca disse isso.\nTeco: Disse sim (bem calmo).");
+    expect(readingLines(comTitulo)[0]).toBe("Título que a pessoa deu: Quando você percebe que perdeu a discussão");
+    expect(readingTitle(null)).toBe("");
   });
 
   it("cena marcada fora de ordem não vale: a montagem volta a ser da IA", () => {

@@ -5,7 +5,7 @@ import { aiLog } from "@/lib/ai-registro";
 import { generateChecked } from "@/lib/ia-conferida";
 import { draftProblems, normalizePoints, storyProblems } from "@/lib/qualidade";
 import { videoPlatforms, type Objective, type Resource } from "@/lib/ideas";
-import { assembleFromReading, faithful, normalizeReading, readingAsSegments, readingLines, readingSegments, type Reading } from "@/lib/leitura";
+import { assembleFromReading, faithful, normalizeReading, readingAsSegments, readingLines, readingSegments, readingTitle, type Reading } from "@/lib/leitura";
 import { memoryLines } from "@/lib/memoria";
 import { JEITO_COLUMNS, jeitoFromRow, likesHumor } from "@/lib/jeito";
 import { PASTE_MAX_CHARS, assembleBlocks, fallbackBlocks, scriptFacts, segmentScript, segmentsText } from "@/lib/organizar";
@@ -13,7 +13,7 @@ import { context, tag, usesHumor } from "@/lib/prompts/base";
 import { draftRequest, storyRequest } from "@/lib/prompts/montagem";
 import { assembleTask, castTag, organizerTask, personTag, readingTask, productTag, rewriteTask, suggestionsTask, videoTag } from "@/lib/prompts/tarefas";
 import { firstNameOf, onCamera } from "@/lib/pessoas";
-import { keepUnchanged, maxWords, normalizeDraft, normalizeRewrite, normalizeStory, normalizeSuggestions, polishBlock, scriptForPrompt, type ScriptBlock } from "@/lib/roteiro";
+import { asksForScreenText, keepUnchanged, maxWords, mergeParts, normalizeDraft, normalizeRewrite, normalizeStory, normalizeSuggestions, polishBlock, scriptForPrompt, type ScriptBlock } from "@/lib/roteiro";
 import type { Video } from "@/types/database";
 
 function fail(message: string, status: number) {
@@ -150,7 +150,9 @@ export async function POST(request: NextRequest) {
         { ...call, log },
         {
           parse: (r) => {
-            const list = normalizeDraft(r).map((b) => polishBlock(b, polish));
+            // Texto na tela só se a ideia pediu: sem isso, a IA inventa um título diferente em cada cena.
+            const screen = asksForScreenText(v.brief, v.hook, v.situation, v.payoff);
+            const list = normalizeDraft(r).map((b) => polishBlock(screen ? b : { ...b, on_screen: "" }, polish));
             return list.length ? list : null;
           },
           problems: (list) => draftProblems(list, { maxWords: maxWords(v.duration_s ?? 30), cast: polish.cast, story: [v.hook, v.situation, v.payoff].filter(Boolean).join(" ") }),
@@ -184,10 +186,15 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const index = blocks.findIndex((x) => x.id === blockId);
-  if (index === -1) return fail("Cena não encontrada.", 404);
+  // Ajuste de uma cena inteira: as partes dela (fala, ação, fala…) vão juntas, como um bloco só.
+  const ids: string[] = Array.isArray(body?.blockIds) ? body.blockIds.filter((x: unknown): x is string => typeof x === "string").slice(0, 20) : [blockId];
+  const index = blocks.findIndex((x) => x.id === ids[0]);
+  const parts = index === -1 ? [] : blocks.slice(index, index + ids.length);
+  if (parts.length === 0 || parts.some((p, i) => p.id !== ids[i])) return fail("Cena não encontrada.", 404);
+  if (parts.length > 1 && body?.preview !== true) return fail("Cena não encontrada.", 400);
+  const scene = mergeParts(parts);
 
-  const prompt = context([tag("pedido_agora", ask), tag("roteiro", scriptForPrompt(blocks, index)), ...shared]);
+  const prompt = context([tag("pedido_agora", ask), tag("roteiro", scriptForPrompt([...blocks.slice(0, index), scene, ...blocks.slice(index + parts.length)], index)), ...shared]);
   let rewrite;
   try {
     rewrite = normalizeRewrite(await generateJson({ ...rewriteTask({ objective, humor }), prompt, log }));
@@ -196,6 +203,8 @@ export async function POST(request: NextRequest) {
   }
   if (!rewrite) return fail("A IA não trouxe a cena desta vez. Tente de novo.", 502);
   rewrite = polishBlock(rewrite, polish);
+  // O ajuste não põe texto na tela onde não havia, a não ser que o pedido fale nisso.
+  if (!scene.on_screen.trim() && !asksForScreenText(ask)) rewrite = { ...rewrite, on_screen: "" };
 
   // Ajuste para a pessoa escolher: volta o texto novo sem salvar. Ela decide entre o ajuste e o dela.
   if (body?.preview === true) {
@@ -235,8 +244,9 @@ async function organize(supabase: Awaited<ReturnType<typeof createClient>>, v: V
           ? await generateJson({ ...assembleTask(), prompt: context([tag("itens", readingSegments(reading)), tag("leitura", readingLines(reading))]), log: aiLog(supabase) })
           : await generateJson({ ...organizerTask(), prompt: tag("trechos", segmentsText(segments)), log: aiLog(supabase) });
         blocks = reading ? assembleFromReading(reading, raw) : assembleBlocks(segments, raw);
+        // O título que a pessoa escreveu na primeira linha vale mais que o que a IA inventaria.
         const t = (raw as { title?: unknown })?.title;
-        title = typeof t === "string" ? t.trim().slice(0, 140) : "";
+        title = readingTitle(reading) || (typeof t === "string" ? t.trim().slice(0, 140) : "");
       } catch {
         blocks = null;
       }
