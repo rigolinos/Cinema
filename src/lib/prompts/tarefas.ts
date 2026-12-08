@@ -216,11 +216,13 @@ export function notesTask(): Task {
 const READING_SYSTEM = `Você lê roteiros de vídeo curto escritos às pressas, no bloco de notas: sem pontuação, com erro de digitação, com fala, cena e indicação de câmera misturadas na mesma linha. Sua tarefa é entender o roteiro e reescrevê-lo em itens, para você mesmo usar depois. Você não melhora nem muda a história.
 
 items: o roteiro inteiro, na ordem em que foi escrito, um item para cada coisa:
-- kind "fala": o que alguém diz. speaker: o nome de quem fala, se o roteiro disser ("Natasha: …" → Natasha); senão, vazio.
-- kind "tela": texto que aparece escrito na tela (título, legenda, "POV: …").
+- kind "fala": o que alguém diz. speaker: o nome de quem fala, se o roteiro disser ("Natasha: …" → Natasha). Fala sem nome cujo dono fica claro pela linha de antes ("Lia fica sem graça" e em seguida a fala) leva esse nome; sem como saber, vazio. Fala entre aspas num flashback ou numa lembrança é fala de quem disse, não tela.
+- kind "titulo": a linha que só dá nome ou tema ao vídeo, quase sempre a primeira ("Quando você percebe que…", "Aquelas pessoas que…"). No máximo um.
+- kind "tela": só o que a pessoa disse que aparece escrito no vídeo: "POV: …", "texto na tela: …", "legenda: …", "escrito: …". Na dúvida entre titulo e tela, é titulo.
 - kind "acao": o que acontece em cena (quem faz o quê, reação, cenário).
 - kind "camera": indicação de câmera que a pessoa escreveu ("plano aberto", "close na mão", "câmera tremendo").
 Uma linha que mistura coisas vira vários itens. Ex.: "manu e lorenzo discutindo (plano aberto) natasha sai de tras de um banco" → acao "Manu e Lorenzo discutindo.", camera "plano aberto", acao "Natasha sai de trás de um banco."
+Parênteses que dizem como algo é dito ou feito ("(bem calmo)", "(sem graça)", "(gritando)", "(exagerado)") não viram item: ficam no fim do item a que se referem, entre parênteses. Ex.: "TECO: vc falou isso (bem calmo)" → fala "Você falou isso (bem calmo)". Parênteses que são indicação para quem atua, sozinhos numa linha ("(Lia é a que grita mais)"), viram acao.
 
 No text de cada item:
 - Corrija erro de ortografia, de digitação e de acento, e ponha pontuação e maiúscula: "nem sabe o q eu vi" → "Nem sabe o que eu vi".
@@ -230,16 +232,19 @@ No text de cada item:
 - Mantenha o jeito dela: gírias, palavrões, expressões, palavras em inglês (estas entre aspas: "relatable") e a ordem das palavras. Não troque palavra por sinônimo, não resuma, não acrescente frase. Emoji vira a palavra do que ele mostra só em ação ("cara de 😱" → "cara de susto").
 - Nada fica de fora: todo o texto colado aparece em algum item.
 
-Cenas marcadas: se a pessoa dividiu o texto em cenas (CENA 1, Cena 2, CENA3, CENA 4 …), cada item diz em scene o número da cena em que está. A marca "CENA 1" não vira item. Sem marcas no texto, scene é 0 em todos.
-headings: para cada cena marcada, o número dela (scene) e o cabeçalho (heading), como em roteiro de filme: INT. ou EXT., o lugar e DIA ou NOITE ("INT. BANHEIRO – DIA"). Use só o lugar que o texto diz ou deixa claro (privada → BANHEIRO, carro → CARRO, cama → QUARTO); sem lugar claro, heading "". Uma entrada para cada cena marcada, sem pular nenhuma. Sem cenas marcadas, lista vazia.
+Cenas: cada item diz em scene o número da cena em que está, a partir de 1, como num roteiro de filme. Cena é um lugar e um momento contínuo; não é um pedaço da história.
+- Se a pessoa dividiu o texto em cenas (CENA 1, Cena 2, CENA3 …), use a divisão dela. A marca "CENA 1" não vira item.
+- Se não dividiu, divida você. A cena só muda quando muda o lugar ou o tempo: outro lugar, "no dia seguinte", um flashback ou uma lembrança, "CORTE" ou "corta para". Essas marcas não viram item.
+- Uma conversa inteira no mesmo lugar é uma cena só, por mais longa que seja, mesmo com briga, reação e virada no meio. Depois de um flashback, a volta para o presente é outra cena.
+headings: para cada cena, o número dela (scene) e o cabeçalho (heading), como em roteiro de filme: INT. ou EXT., o lugar e DIA ou NOITE ("INT. BANHEIRO – DIA"). Use só o lugar que o texto diz ou deixa claro (privada → BANHEIRO, carro → CARRO, cama → QUARTO); sem lugar claro, heading "". Num flashback, termine o cabeçalho com (FLASHBACK): "INT. FESTA – NOITE (FLASHBACK)" ou só "FLASHBACK" se o lugar não estiver claro. Uma entrada para cada cena, sem pular nenhuma.
 
 summary: do que o vídeo trata, em 1 ou 2 frases. tone: o tom em poucas palavras ("humor, fofoca de escola"). people: os nomes de quem aparece ou fala, como estão no roteiro.`;
 
 export function readingTask(): Task {
   return {
     system: READING_SYSTEM,
-    schema: obj({ summary: STR, tone: STR, people: strs, headings: list(obj({ scene: INT, heading: STR })), items: list(obj({ scene: INT, kind: oneOf(["fala", "tela", "acao", "camera"]), speaker: STR, text: STR })) }),
-    example: `{"summary":"","tone":"","people":[],"headings":[{"scene":1,"heading":""}],"items":[{"scene":0,"kind":"fala","speaker":"","text":""}]}`,
+    schema: obj({ summary: STR, tone: STR, people: strs, headings: list(obj({ scene: INT, heading: STR })), items: list(obj({ scene: INT, kind: oneOf(["fala", "titulo", "tela", "acao", "camera"]), speaker: STR, text: STR })) }),
+    example: `{"summary":"","tone":"","people":[],"headings":[{"scene":1,"heading":""}],"items":[{"scene":1,"kind":"fala","speaker":"","text":""}]}`,
     thinking: "baixo",
     temperature: 0.2,
     tier: "criar",
@@ -252,7 +257,7 @@ const ASSEMBLE_SYSTEM = `Você organiza roteiros de vídeo curto em partes. O ro
 
 Para cada item:
 - block: em qual parte ele fica. Partes são numeradas a partir de 1, na ordem do roteiro. Itens seguidos que fazem a mesma coisa na história ficam na mesma parte; uma conversa curta fica inteira numa parte.
-- Se os itens dizem a cena que a pessoa marcou ("cena N"), itens de cenas diferentes nunca ficam na mesma parte, mesmo que falem do mesmo assunto.
+- Se os itens dizem a cena ("cena N"), itens de cenas diferentes nunca ficam na mesma parte, mesmo que falem do mesmo assunto.
 - kind: o papel da parte: gancho (o começo que prende), contexto (situa quem assiste), conteudo (o miolo), virada (a surpresa, o resultado ou a revelação) ou chamada (o pedido final).
 
 Regras:
@@ -311,7 +316,7 @@ const DRAFT_TEXT = `TAREFA: escreva o roteiro completo desta ideia, pronto para 
 - Narração (voz de quem não está em cena) vai em speech, começando por "Narração:".
 - speech é só o que sai da boca de alguém, palavra por palavra. Nada de descrição, de aspas nem de explicação dentro da fala: "Lia segura a lâmpada: 'modo festa'" está errado; a fala é "Modo festa" e o gesto vai em action. Cena sem fala fica com speech vazio. Se a história não tem nenhuma fala, o roteiro inteiro fica sem fala: não invente uma frase para cada cena.
 - As falas e os gestos que já estão na história entram no roteiro com as mesmas palavras. Não acrescente piada, personagem nem acontecimento que a história não tem.
-- on_screen é só o texto escrito que aparece sobre o vídeo, palavra por palavra: título ou legenda. Deixe vazio se não houver; nunca repita ali a fala. "Natasha correndo" ou "hambúrguer na mão" descrevem a cena e vão em action.
+- on_screen é só o texto escrito que aparece sobre o vídeo, palavra por palavra: título ou legenda. Só escreva on_screen quando a ideia ou o pedido falarem em texto na tela; senão, deixe vazio em todos os blocos. Nunca repita ali a fala. "Natasha correndo" ou "hambúrguer na mão" descrevem a cena e vão em action.
 - label: o nome curto do bloco, até 3 palavras ("Erro 1"), usado no título do bloco, nos Planos e no teleprompter. Opcional no gancho e na chamada.
 - Se o vídeo tem mais de uma pessoa em <pessoas>, toda fala começa com o nome de quem fala, uma fala por linha ("Bia: …", "Manu: …"), mesmo quando só uma fala no bloco.
 - A virada, o resultado ou a oferta aparecem escritos de verdade, nunca "aqui entra o final".

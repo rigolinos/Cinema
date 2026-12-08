@@ -55,8 +55,9 @@ check("a ação e a fala aparecem como texto", (await p.getByLabel("O que aconte
 check("uma cena só com um campo de fala por linha", (await p.getByLabel(/Fala de .* na cena 1/).count()) === 1);
 await p.screenshot({ path: path.join(out, "rn-2-roteiro.png") });
 
-// Diálogo: + Fala com a outra pessoa
-await p.getByRole("button", { name: "Adicionar fala na cena 1" }).click();
+// Diálogo: Nova fala (no menu ⋯ da cena) com a outra pessoa
+await p.getByRole("button", { name: "Opções da cena 1" }).click();
+await p.getByRole("menuitem", { name: "Nova fala" }).click();
 const nova = p.getByLabel("Fala de Bia na cena 1");
 await nova.waitFor();
 check("a fala nova é da outra pessoa e já recebe o cursor", await nova.evaluate((el) => el === document.activeElement));

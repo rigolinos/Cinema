@@ -1,6 +1,5 @@
 import { isMe, speechLines } from "./convidado";
 import { firstNameOf } from "./pessoas";
-import { durationLabel } from "./ideas";
 
 export type BlockKind = "gancho" | "contexto" | "conteudo" | "virada" | "chamada";
 
@@ -32,8 +31,6 @@ export function maxWords(durationS: number): number {
 }
 // Bloco sem fala (só imagem ou texto na tela) ainda ocupa tempo.
 const MIN_BLOCK_SECONDS = 1.5;
-// Um gancho que cabe em 3 segundos tem até umas 12 palavras (o mesmo número em todos os prompts).
-export const HOOK_MAX_WORDS = 12;
 
 export function wordCount(text: string): number {
   return text.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
@@ -61,36 +58,17 @@ export function totalSeconds(blocks: (Pick<ScriptBlock, "speech"> & { action?: s
   return Math.round(blocks.reduce((sum, b) => sum + blockSeconds(b), 0));
 }
 
-export interface ScriptCheck {
-  level: "ok" | "alerta";
-  text: string;
+// A chamada final só é cobrada em vídeo de venda: lá ela não pode faltar. Em humor, depois da virada,
+// ela mata a risada; em ensinar e alcançar, é escolha da pessoa. O aviso aparece no fim do roteiro.
+export function missingCall(blocks: Pick<ScriptBlock, "kind">[], objective?: string | null): boolean {
+  return objective === "vender" && blocks.length > 0 && !blocks.some((b) => b.kind === "chamada");
 }
 
-// Avisos que ajudam sem travar: tempo, gancho e chamada final.
-export function checkScript(blocks: ScriptBlock[], targetSeconds: number | null, objective?: string | null): ScriptCheck[] {
-  const checks: ScriptCheck[] = [];
-  const total = totalSeconds(blocks);
-
-  // O tempo de verdade depende de como a pessoa grava: só avisa quando a fala passa muito do tempo escolhido.
-  if (targetSeconds && total > targetSeconds * 1.5) {
-    checks.push({ level: "alerta", text: `Passou bastante do tempo: só a fala dá cerca de ${durationLabel(total)}, e o vídeo é de ${durationLabel(targetSeconds)}. Corte frases ou peça uma cena mais curta.` });
-  }
-
-  const hook = blocks.find((b) => b.kind === "gancho");
-  if (!hook) {
-    checks.push({ level: "alerta", text: "Falta o gancho: sem ele, a pessoa rola o feed antes de entender o vídeo." });
-  } else if (blocks[0]?.kind !== "gancho") {
-    checks.push({ level: "alerta", text: "O gancho precisa ser a primeira cena." });
-  } else if (wordCount(hook.speech) > HOOK_MAX_WORDS) {
-    checks.push({ level: "alerta", text: `Gancho longo (${wordCount(hook.speech)} palavras). Para caber em 3 segundos, fique em até ${HOOK_MAX_WORDS}.` });
-  }
-
-  // Em Divertir a chamada é opcional: depois da virada, ela pode matar a risada.
-  if (objective !== "divertir" && !blocks.some((b) => b.kind === "chamada")) {
-    checks.push({ level: "alerta", text: "Sem chamada final: diga o que a pessoa faz depois de assistir." });
-  }
-
-  return checks;
+// Texto escrito na tela só quando alguém pediu: a pessoa, a história ou o pedido falam em tela, legenda,
+// título, letreiro ou POV. Sem isso, a IA inventa títulos que mudam a cada cena.
+const SCREEN_ASK = /(?<![\p{L}])(tela|legendas?|t[íi]tulos?|letreiros?|pov|escrito na)(?![\p{L}])/iu;
+export function asksForScreenText(...texts: (string | null | undefined)[]): boolean {
+  return texts.some((t) => Boolean(t && SCREEN_ASK.test(t)));
 }
 
 // Cabeçalho da cena no formato de roteiro: o número e o cabeçalho que a IA escreveu ou, nas cenas antigas,
@@ -155,10 +133,6 @@ const KINDS = Object.keys(BLOCK_KINDS) as BlockKind[];
 // "CORTE" ou "corta para" no meio da ação quer dizer que ali começa outra cena. A fala e o texto da tela
 // ficam com a primeira parte; as outras viram cenas novas só de ação. "corte de cabelo" não conta.
 const CUT = /\s*(?:\bCORTE\b|\b[Cc]orta para\b)[\s.:!—–-]*/u;
-// A cena tem um "CORTE" no meio da ação: são duas cenas numa só (roteiros de antes da regra de 16/11).
-export function hasCut(action: string): boolean {
-  return action.split(CUT).map((p) => p.trim()).filter(Boolean).length > 1;
-}
 
 export function splitCuts<B extends Pick<ScriptBlock, "kind" | "label" | "speech" | "on_screen" | "action">>(blocks: B[]): B[] {
   return blocks.flatMap((b) => {
@@ -384,7 +358,8 @@ export function normalizeSuggestions(raw: unknown, blocks: Pick<ScriptBlock, "sp
     const block = Number(s.block);
     const original = blocks[block - 1];
     if (!Number.isInteger(block) || !original || seen.has(block)) continue;
-    const next = { speech: clip(s.speech, 1500), on_screen: clip(s.on_screen, 300), action: clip(s.action, 500) };
+    // A sugestão não põe texto na tela onde a pessoa não pôs.
+    const next = { speech: clip(s.speech, 1500), on_screen: original.on_screen.trim() ? clip(s.on_screen, 300) : "", action: clip(s.action, 500) };
     const reason = clip(s.reason, 300);
     const changed = next.speech !== original.speech.trim() || next.on_screen !== original.on_screen.trim() || next.action !== original.action.trim();
     if (!reason || !(next.speech || next.on_screen || next.action) || !changed) continue;
@@ -393,6 +368,17 @@ export function normalizeSuggestions(raw: unknown, blocks: Pick<ScriptBlock, "sp
     if (suggestions.length === 4) break;
   }
   return { note: clip(r.note, 400), suggestions };
+}
+
+// As partes de uma cena viram um bloco só, para a IA ajustar a cena inteira: as ações em sequência,
+// as falas uma por linha. O resto (tipo, cabeçalho) vem da primeira parte.
+export function mergeParts<B extends Pick<ScriptBlock, "speech" | "on_screen" | "action">>(parts: B[]): B {
+  const join = (field: "speech" | "on_screen" | "action", sep: string) =>
+    parts
+      .map((p) => p[field].trim())
+      .filter(Boolean)
+      .join(sep);
+  return { ...parts[0], action: join("action", " "), speech: join("speech", "\n"), on_screen: join("on_screen", " ") };
 }
 
 // O roteiro com quem fala escrito na fala, para a IA saber quem precisa aparecer nos planos.
@@ -410,4 +396,52 @@ export function scriptForPrompt(blocks: (Pick<ScriptBlock, "kind" | "label" | "s
   return blocks
     .map((b, i) => `${i === marked ? ">>> " : ""}${i + 1}. [${b.kind}${b.label ? ` · ${b.label}` : ""}]${b.heading ? ` ${b.heading}` : ""} FALA: ${b.speech} | TELA: ${b.on_screen} | CENA: ${b.action}`)
     .join("\n");
+}
+
+// ── Mover falas e ações dentro da cena ───────────────────────────────────────
+// Por dentro, uma cena são partes: cada parte tem uma ação e, depois dela, falas. Para a pessoa, a cena é
+// uma lista de coisas na ordem em que acontecem. Ao mover, a lista volta a ser partes: cada ação abre uma
+// parte nova, e as falas seguintes ficam nela.
+export interface SceneItem {
+  kind: "acao" | "fala";
+  text: string; // a fala como está guardada, com o nome na frente quando tem ("Kira: Peguei nada.")
+}
+
+export function sceneItems(parts: Pick<ScriptBlock, "speech" | "action">[]): SceneItem[] {
+  return parts.flatMap((p) => [
+    ...(p.action.trim() ? [{ kind: "acao" as const, text: p.action.trim() }] : []),
+    ...speechLines(p.speech).map((l) => ({ kind: "fala" as const, text: l.raw })),
+  ]);
+}
+
+export function partsFromItems(items: SceneItem[]): { action: string; speech: string }[] {
+  const parts: { action: string; speech: string }[] = [];
+  for (const item of items) {
+    const text = item.text.trim();
+    if (!text) continue;
+    const current = parts.at(-1);
+    if (item.kind === "acao") {
+      if (!current || current.action || current.speech) parts.push({ action: text, speech: "" });
+      else current.action = text;
+    } else if (!current) parts.push({ action: "", speech: text });
+    else current.speech = current.speech ? `${current.speech}\n${text}` : text;
+  }
+  return parts;
+}
+
+// As partes novas reaproveitam as que já existiam, na ordem (assim os planos ligados a elas ficam).
+// O que sobra é apagado; o texto na tela de uma parte apagada passa para a primeira, para não se perder.
+export function reshapeScene<P extends Pick<ScriptBlock, "on_screen"> & { id: string }>(
+  old: P[],
+  next: { action: string; speech: string }[],
+): { update: { id: string; action: string; speech: string; on_screen: string; same_scene: boolean }[]; insert: { action: string; speech: string }[]; remove: string[] } {
+  const leftover = old.slice(next.length);
+  const moved = leftover.map((p) => p.on_screen.trim()).filter(Boolean);
+  const update = next.slice(0, old.length).map((n, i) => ({
+    id: old[i].id,
+    ...n,
+    on_screen: i === 0 ? [old[0].on_screen.trim(), ...moved].filter(Boolean).join(" ") : old[i].on_screen,
+    same_scene: i > 0,
+  }));
+  return { update, insert: next.slice(old.length), remove: leftover.map((p) => p.id) };
 }

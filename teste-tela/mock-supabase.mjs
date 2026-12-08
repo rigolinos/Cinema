@@ -129,7 +129,9 @@ http
     if (table) {
       const id = url.searchParams.get("id");
       const videoId = url.searchParams.get("video_id");
-      const match = (r) => (!id || `eq.${r.id}` === id) && (!videoId || `eq.${r.video_id}` === videoId);
+      // id=eq.x ou id=in.(x,y): apagar várias linhas de uma vez.
+      const ids = id?.startsWith("in.(") ? id.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")) : null;
+      const match = (r) => (!id || (ids ? ids.includes(r.id) : `eq.${r.id}` === id)) && (!videoId || `eq.${r.video_id}` === videoId);
       if (req.method === "PATCH") {
         state.writes.push({ table, method: "PATCH", id, body });
         state[table].forEach((r) => {

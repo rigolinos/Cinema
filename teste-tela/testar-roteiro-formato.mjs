@@ -12,7 +12,7 @@ const { b, c, p, erros } = await abrir();
 await c.grantPermissions(["clipboard-read", "clipboard-write"], { origin: APP });
 await reset({ blocks: blocos });
 await p.goto(`${APP}/video/v1/roteiro`, { waitUntil: "networkidle" });
-await p.getByLabel("O que acontece na cena 1").waitFor();
+await p.getByLabel("O que acontece na cena 1").first().waitFor();
 
 const cabecalhos = await p.getByRole("article").locator("h2").allInnerTexts();
 check("cabeçalhos com número e lugar; duas partes na cozinha são uma cena", cabecalhos.join("|") === "1. COZINHA|2. SALA", cabecalhos.join("|"));
