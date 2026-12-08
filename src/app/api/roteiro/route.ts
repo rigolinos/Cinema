@@ -5,7 +5,7 @@ import { aiLog } from "@/lib/ai-registro";
 import { generateChecked } from "@/lib/ia-conferida";
 import { draftProblems, normalizePoints, storyProblems } from "@/lib/qualidade";
 import { videoPlatforms, type Objective, type Resource } from "@/lib/ideas";
-import { assembleFromReading, faithful, normalizeReading, readingAsSegments, readingLines, readingSegments, readingTitle, type Reading } from "@/lib/leitura";
+import { assembleFromReading, faithful, normalizeReading, readingAsSegments, readingLines, readingSegments, readingTitle, scenesFromText, screenFromText, type Reading } from "@/lib/leitura";
 import { memoryLines } from "@/lib/memoria";
 import { JEITO_COLUMNS, jeitoFromRow, likesHumor } from "@/lib/jeito";
 import { PASTE_MAX_CHARS, assembleBlocks, fallbackBlocks, scriptFacts, segmentScript, segmentsText } from "@/lib/organizar";
@@ -235,7 +235,9 @@ async function organize(supabase: Awaited<ReturnType<typeof createClient>>, v: V
     if (allowed) {
       try {
         const read = normalizeReading(await generateJson({ ...readingTask(), prompt: tag("roteiro_colado", pasted), log: aiLog(supabase) }));
-        reading = read && faithful(read, pasted) ? read : null;
+        // O texto dela confere a leitura: cenas pelas marcas (FLASHBACK, CORTE…) quando a IA não numerou,
+        // e texto na tela só onde ela escreveu que é na tela.
+        reading = read && faithful(read, pasted) ? scenesFromText(screenFromText(read, pasted), pasted) : null;
       } catch {
         reading = null;
       }
