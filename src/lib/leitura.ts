@@ -85,6 +85,105 @@ export function faithful(reading: Reading, pasted: string): boolean {
   return strange <= Math.max(2, words.length * 0.12);
 }
 
+// ── Cenas pelas marcas do próprio texto ──────────────────────────────────────
+// A leitura deveria numerar as cenas, mas a IA reserva às vezes devolve tudo sem número. Quando a pessoa
+// não escreveu "CENA 1" e o texto tem marca de outro momento (FLASHBACK, CORTE, "no dia seguinte"…),
+// o app numera as cenas pelas linhas do texto e leva o número para cada item da leitura.
+const FLASH = /^[^\p{L}]*(flash ?back|lembran[çc]a)(?![\p{L}])/iu;
+const JUMP = /^[^\p{L}]*(corte|corta para|cut to|no dia seguinte|dias depois|horas depois|mais tarde|de volta ao presente)(?![\p{L}])/iu;
+const MARKED = /^[^\p{L}]*cena\s*\d+/iu;
+
+// A cena de cada linha do texto (sem as vazias). Flashback com conteúdo na mesma linha é só aquela linha;
+// a palavra sozinha abre um flashback que vai até a próxima linha em branco. Depois dele, volta o presente.
+export function sceneLines(pasted: string): { words: string[]; scene: number; flash: boolean }[] | null {
+  const lines = pasted.split(/\r?\n/);
+  if (lines.some((l) => MARKED.test(l)) || !lines.some((l) => FLASH.test(l) || JUMP.test(l))) return null;
+  const out: { words: string[]; scene: number; flash: boolean }[] = [];
+  let scene = 1;
+  let flash: "nao" | "aberto" | "com_texto" = "nao"; // aberto: a palavra veio sozinha e o texto ainda não chegou
+  const leave = () => {
+    flash = "nao";
+    scene++;
+  };
+  for (const raw of lines) {
+    const t = raw.trim();
+    if (!t) {
+      if (flash === "com_texto") leave();
+      continue;
+    }
+    if (FLASH.test(t)) {
+      if (flash !== "nao") leave();
+      else if (out.length) scene++;
+      const rest = t.replace(FLASH, "").replace(/^[^\p{L}\p{N}"“]+/u, "");
+      out.push({ words: plain(t), scene, flash: true });
+      flash = rest ? "nao" : "aberto";
+      if (rest) scene++; // o flashback era só esta linha
+      continue;
+    }
+    if (JUMP.test(t)) {
+      if (flash !== "nao") flash = "nao";
+      if (out.length) scene++;
+      out.push({ words: plain(t), scene, flash: false });
+      continue;
+    }
+    out.push({ words: plain(t), scene, flash: flash !== "nao" });
+    if (flash === "aberto") flash = "com_texto";
+  }
+  // Números sem buraco: 1, 2, 3… na ordem em que aparecem.
+  const seen = [...new Set(out.map((l) => l.scene))];
+  return out.map((l) => ({ ...l, scene: seen.indexOf(l.scene) + 1 }));
+}
+
+// A linha do texto colado de onde veio cada item: a que mais se parece com ele, sempre para a frente.
+function sourceOf(items: ReadingItem[], lines: { words: string[] }[]): number[] {
+  let at = 0;
+  return items.map((item) => {
+    const words = plain(item.text);
+    let best = at;
+    let score = 0;
+    for (let k = at; k < lines.length; k++) {
+      const own = new Set(lines[k].words);
+      // Palavra curta só vale igual: "eu" e "vc" ficam a 2 letras de distância, mas não são a mesma.
+      const s = words.length ? words.filter((w) => own.has(w) || (w.length >= 4 && lines[k].words.some((x) => close(w, x)))).length / words.length : 0;
+      if (s > score + 0.01) {
+        score = s;
+        best = k;
+      }
+    }
+    if (score >= 0.5) at = best;
+    return at;
+  });
+}
+
+// Leva o número da cena para cada item, pela linha de onde ele veio.
+// Só age quando a leitura veio sem nenhuma cena; se a IA numerou, vale o que ela fez.
+export function scenesFromText(reading: Reading, pasted: string): Reading {
+  if (reading.items.some((i) => i.scene > 0)) return reading;
+  const lines = sceneLines(pasted);
+  if (!lines || lines.length === 0) return reading;
+  const from = sourceOf(reading.items, lines);
+  const items = reading.items.map((item, k) => ({ ...item, scene: lines[from[k]].scene }));
+  const total = Math.max(...items.map((i) => i.scene));
+  const headings = Array.from({ length: total }, (_, k) => (lines.some((l) => l.scene === k + 1 && l.flash) ? "FLASHBACK" : null));
+  return { ...reading, items, headings };
+}
+
+// Texto na tela só quando a pessoa disse que é: a linha dela fala em POV, tela, texto, legenda, letreiro
+// ou escrito. Sem isso, o "tela" da IA é o título (na primeira linha) ou uma fala (como a frase entre
+// aspas de um flashback).
+const SCREEN_CUE = /(?<![\p{L}])(pov|tela|texto|legendas?|letreiros?|escrit[oa])(?![\p{L}])/iu;
+export function screenFromText(reading: Reading, pasted: string): Reading {
+  if (!reading.items.some((i) => i.kind === "tela")) return reading;
+  const raw = pasted.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const from = sourceOf(reading.items, raw.map((l) => ({ words: plain(l) })));
+  const titled = reading.items.some((i) => i.kind === "titulo");
+  const items = reading.items.map((item, k): ReadingItem => {
+    if (item.kind !== "tela" || SCREEN_CUE.test(raw[from[k]] ?? "")) return item;
+    return k === 0 && !titled ? { ...item, kind: "titulo" } : { ...item, kind: "fala", speaker: null };
+  });
+  return { ...reading, items };
+}
+
 // Mais de uma pessoa falando: cada fala leva o nome na frente, como o resto do app já espera.
 function talkers(reading: Reading): number {
   return new Set(reading.items.filter((i) => i.kind === "fala" && i.speaker).map((i) => i.speaker!.toLowerCase())).size;

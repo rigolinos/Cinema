@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { generateJson } from "../src/lib/ai";
-import { assembleFromReading, faithful, normalizeReading, readingLines, readingSegments } from "../src/lib/leitura";
+import { assembleFromReading, faithful, normalizeReading, readingLines, readingSegments, scenesFromText, screenFromText } from "../src/lib/leitura";
 import { assembleTask, readingTask } from "../src/lib/prompts/tarefas";
 import { context, tag } from "../src/lib/prompts/base";
 import { sceneGroups, sceneHeading } from "../src/lib/roteiro";
@@ -48,7 +48,9 @@ it("roteiro colado sem cenas marcadas: discussão, flashback e volta", async () 
   const who: string[] = [];
   const read = normalizeReading(await generateJson({ ...readingTask(), prompt: tag("roteiro_colado", pasted), log: (m) => void who.push(m.model) }));
   expect(read).not.toBeNull();
-  const reading = read!;
+  // Como no app: o texto dela confere a leitura.
+  const reading = scenesFromText(screenFromText(read!, pasted), pasted);
+  log("cenas que a IA deu:", read!.items.map((i) => i.scene).join(" "));
   log("fiel ao texto:", faithful(reading, pasted));
   log("cena de cada item:", reading.items.map((i) => `${i.scene}:${i.kind}`).join(" "));
   log("cabeçalhos:", JSON.stringify(reading.headings));

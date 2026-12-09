@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assembleFromReading, faithful, normalizeReading, readingAsSegments, readingLines, readingSegments, readingTitle, type Reading } from "@/lib/leitura";
+import { assembleFromReading, faithful, normalizeReading, readingAsSegments, readingLines, readingSegments, readingTitle, sceneLines, scenesFromText, screenFromText, type Reading } from "@/lib/leitura";
 import { assembleTask, readingTask } from "@/lib/prompts/tarefas";
 
 const pasted = `como as noticias correm na minha escola
@@ -203,5 +203,72 @@ describe("leitura do roteiro colado", () => {
     }
     expect(readingTask().system).toContain("Corrija erro de ortografia");
     expect(readingTask().system).toContain("Mantenha o jeito dela");
+  });
+});
+
+describe("o texto dela confere a leitura", () => {
+  const colado = [
+    "Quando vc percebe que perdeu a discussao",
+    "",
+    "LIA: eu nunca disse isso",
+    "",
+    "TECO: vc falou que so foi no churrasco por causa da picanha (bem calmo)",
+    "",
+    "FLASHBACK — “eu so fui no churrasco por causa da picanha”",
+    "",
+    "Lia fica vermelha, sem graça, se ajeita no sofa",
+    "",
+    "Enfim, nao gosto de brigar ne kkk",
+  ].join("\n");
+  // Como a reserva devolveu: sem número de cena e a frase do flashback como texto na tela.
+  const semCena = normalizeReading({
+    items: [
+      { kind: "tela", text: "Quando você percebe que perdeu a discussão" },
+      { kind: "fala", speaker: "Lia", text: "Eu nunca disse isso." },
+      { kind: "fala", speaker: "Teco", text: "Você falou que só foi no churrasco por causa da picanha (bem calmo)." },
+      { kind: "tela", text: "Eu só fui no churrasco por causa da picanha" },
+      { kind: "acao", text: "Lia fica vermelha, sem graça, se ajeita no sofá." },
+      { kind: "fala", text: "Enfim, não gosto de brigar, né kkk." },
+    ],
+  }) as Reading;
+
+  it("as marcas do texto dizem as cenas: antes, o flashback e a volta", () => {
+    expect(sceneLines(colado)?.map((l) => [l.scene, l.flash])).toEqual([
+      [1, false],
+      [1, false],
+      [1, false],
+      [2, true],
+      [3, false],
+      [3, false],
+    ]);
+    const r = scenesFromText(semCena, colado);
+    expect(r.items.map((i) => i.scene)).toEqual([1, 1, 1, 2, 3, 3]);
+    expect(r.headings).toEqual([null, "FLASHBACK", null]);
+  });
+
+  it("a palavra FLASHBACK sozinha abre um flashback até a linha em branco", () => {
+    const texto = "ANA: oi\nFLASHBACK\nana pequena no parque\nana caindo do balanço\n\nANA: e foi isso";
+    expect(sceneLines(texto)?.map((l) => [l.scene, l.flash])).toEqual([
+      [1, false],
+      [2, true],
+      [2, true],
+      [2, true],
+      [3, false],
+    ]);
+    expect(sceneLines("CORTE\nno carro\nNO DIA SEGUINTE\nna escola")?.map((l) => l.scene)).toEqual([1, 1, 2, 2]);
+  });
+
+  it("não mexe quando a IA numerou, quando a pessoa marcou CENA ou quando não há marca", () => {
+    const numerada = { ...semCena, items: semCena.items.map((i) => ({ ...i, scene: 1 })) };
+    expect(scenesFromText(numerada, colado)).toBe(numerada);
+    expect(sceneLines("CENA 1\nANA: oi\nFLASHBACK\nANA: tchau")).toBeNull();
+    expect(sceneLines("ANA: oi\nBIA: tchau")).toBeNull();
+  });
+
+  it("tela sem a pessoa dizer que é tela: o começo vira título, o resto vira fala", () => {
+    const r = screenFromText(semCena, colado);
+    expect(r.items.map((i) => i.kind)).toEqual(["titulo", "fala", "fala", "fala", "acao", "fala"]);
+    const comPov = normalizeReading({ items: [{ kind: "fala", text: "Oi." }, { kind: "tela", text: "POV: você no ônibus" }] }) as Reading;
+    expect(screenFromText(comPov, "ANA: oi\nPOV: vc no onibus").items[1].kind).toBe("tela");
   });
 });
