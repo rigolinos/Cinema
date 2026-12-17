@@ -190,7 +190,7 @@ const NOTES_SYSTEM = `Você separa anotações de ideias de vídeo coladas do bl
 
 ideas: cada ideia de vídeo do texto, na ordem, com:
 - first e last: o número da primeira e da última linha dela. Uma ideia é sempre um trecho de linhas seguidas. Linhas que continuam a mesma ideia (o que acontece depois, uma fala, um detalhe, "e no final…") ficam na mesma ideia.
-- title: um título curto (até 6 palavras), com as palavras dela, para ela reconhecer a ideia na lista. Se a ideia já começa com um título que ela escreveu, use esse.
+- title: um título curto (até 8 palavras), com as palavras dela, para ela reconhecer a ideia na lista. O título faz sentido sozinho: nunca corte a frase no meio nem termine em palavra solta ("e", "se", "de", "que", "pra"). Se a primeira linha tem até 8 palavras, use ela inteira; se é maior, resuma o assunto com as palavras dela. Se a ideia já começa com um título que ela escreveu, use esse.
 
 Regras:
 - Não junte duas ideias diferentes, mesmo que sejam do mesmo assunto. Na dúvida entre uma ideia longa e duas curtas, olhe se a segunda linha faz sentido sozinha como vídeo.

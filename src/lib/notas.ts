@@ -1,7 +1,8 @@
 // Colar do bloco de notas: o texto inteiro vira várias ideias guardadas.
 // A IA só diz onde cada ideia começa e termina (pelos números das linhas) e dá um título;
 // o texto de cada ideia é sempre o que a pessoa escreveu, linha por linha.
-import { ownIdeaParts } from "./ideas";
+import { LOOSE_END, ownIdeaParts } from "./ideas";
+import { fold } from "./texto";
 
 export const NOTES_MAX_CHARS = 20000;
 export const NOTES_MAX_LINES = 400;
@@ -50,6 +51,23 @@ const clampTitle = (t: string) => {
   return cut.slice(0, cut.lastIndexOf(" ") > 20 ? cut.lastIndexOf(" ") : 60).trim();
 };
 
+const bare = (w: string) => fold(w).replace(/[^\p{L}\p{N}]/gu, "");
+const loose = (w: string) => LOOSE_END.test(bare(w));
+
+// A IA às vezes corta as primeiras palavras da nota no meio da frase ("mae ligando 3x pra saber se").
+// Título que termina em palavra solta: se é o começo da primeira linha e ela é curta, a linha entra inteira;
+// senão, sai a palavra solta do fim. Título que já faz sentido fica como veio.
+function mendTitle(title: string, firstLine: string): string {
+  const t = clampTitle(title);
+  const parts = t.split(" ");
+  if (!loose(parts[parts.length - 1] ?? "")) return t;
+  const tw = parts.map(bare).filter(Boolean);
+  const lw = firstLine.split(/\s+/).map(bare).filter(Boolean);
+  if (tw.length < lw.length && tw.every((w, i) => w === lw[i]) && firstLine.trim().length <= 60) return clampTitle(firstLine);
+  while (parts.length > 2 && loose(parts[parts.length - 1])) parts.pop();
+  return parts.join(" ");
+}
+
 // Uma ideia a partir das linhas dela. Linha curta no começo terminada em dois-pontos ("Mãe na porta:"), seguida de
 // mais texto, é o título que ela deu. Sem isso, nenhuma linha é tirada do texto: nota sem pontuação é o normal.
 export function ideaFromLines(lines: string[], title = ""): NoteIdea | null {
@@ -59,7 +77,7 @@ export function ideaFromLines(lines: string[], title = ""): NoteIdea | null {
   const ownTitle = body.length > 1 && isTitleLine(first) ? first.replace(/:\s*$/, "").trim() : "";
   const text = (ownTitle ? body.slice(1) : body).join("\n");
   if (text.replace(/\s/g, "").length < 4) return null;
-  const t = clampTitle(ownTitle || title) || ownIdeaParts(text).title;
+  const t = (ownTitle ? clampTitle(ownTitle) : mendTitle(title, text.split("\n")[0])) || ownIdeaParts(text).title;
   return { title: t, text: text.slice(0, 1500) };
 }
 
