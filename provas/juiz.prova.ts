@@ -1,6 +1,7 @@
 // Banco de provas do juiz: a IA escreve 10 ideias e o juiz escolhe 5. Mostra as 10, as escolhidas com o motivo e o tempo.
 // 2 chamadas (escrever: Flash; julgar: Lite). Caso inventado, sem dado de ninguém.
-//   PROVAS_SO=gemini npx vitest run --config vitest.provas.config.ts provas/juiz.prova.ts
+//   PROVAS_SO=gemini npx vitest run --config vitest.provas.config.ts provas/juiz.prova.ts   (resultado em juiz-gemini.md)
+//   PROVAS_SO=groq npx vitest run --config vitest.provas.config.ts provas/juiz.prova.ts     (resultado em juiz-groq.md)
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { generateJson } from "../src/lib/ai";
@@ -36,7 +37,7 @@ it("o juiz escolhe 5 entre 10", async () => {
   expect(ideas.length).toBeGreaterThan(5);
   const why = new Map(((verdict as { escolhidas?: { n: number; motivo: string }[] }).escolhidas ?? []).map((e) => [Math.round(e.n) - 1, e.motivo]));
   const out = [
-    "# Juiz das ideias",
+    `# Juiz das ideias (${only})`,
     "",
     `Escrever: ${who}, ${writeS.toFixed(1)} s, ${ideas.length} ideias. Julgar: ${judgeWho || "falhou"}, ${judgeS.toFixed(1)} s.`,
     "",
@@ -49,5 +50,6 @@ it("o juiz escolhe 5 entre 10", async () => {
     ...ideas.map((idea, i) => (order.includes(i) ? "" : `- ${i + 1}. **${idea.title}**: ${idea.situation} Termina: ${idea.payoff}`)).filter(Boolean),
     "",
   ];
-  writeFileSync("provas/resultados/juiz.md", out.join("\n"));
+  // Um arquivo por IA, para uma rodada não apagar a outra.
+  writeFileSync(`provas/resultados/juiz-${only}.md`, out.join("\n"));
 }, 180_000);

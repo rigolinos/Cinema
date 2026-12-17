@@ -1,8 +1,9 @@
 // Banco de provas do "Colar do bloco de notas": um bloco de notas bagunçado, do jeito que se anota no celular,
 // vira ideias separadas. Mede se as ideias de várias linhas ficam inteiras, se as de uma linha não se juntam
-// e se o que não é ideia (título da lista, data, "feito") fica de fora. Só a reserva (Groq): 1 chamada.
+// e se o que não é ideia (título da lista, data, "feito") fica de fora. 1 chamada, no Groq (padrão) ou no Gemini.
 // Texto inventado, sem dado de ninguém.
 //   PROVAS_SO=groq npx vitest run --config vitest.provas.config.ts provas/notas.prova.ts
+//   PROVAS_SO=gemini npx vitest run --config vitest.provas.config.ts provas/notas.prova.ts
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { generateJson } from "../src/lib/ai";
@@ -10,10 +11,15 @@ import { normalizeNotesSplit, noteLines, numberedLines, splitNotesLocally } from
 import { tag } from "../src/lib/prompts/base";
 import { notesTask } from "../src/lib/prompts/tarefas";
 
+const only = process.env.PROVAS_SO ?? "groq";
 for (const raw of readFileSync(".env.local", "utf8").split(/\r?\n/)) {
-  const m = raw.match(/^(GROQ_API_KEY|GROQ_MODEL)=(.*)$/);
-  if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim().replace(/^"|"$/g, "");
+  const m = raw.match(/^(GEMINI_API_KEY|GEMINI_MODEL|GEMINI_MODEL_LEVE|GROQ_API_KEY|GROQ_MODEL)=(.*)$/);
+  if (!m || process.env[m[1]]) continue;
+  if (only === "groq" && m[1].startsWith("GEMINI")) continue;
+  if (only === "gemini" && m[1].startsWith("GROQ")) continue;
+  process.env[m[1]] = m[2].trim().replace(/^"|"$/g, "");
 }
+const who = only === "gemini" ? "Gemini" : "Groq";
 
 // 9 ideias: 3 de várias linhas (gato, academia, vó), 1 com título próprio (Mercado:), o resto de uma linha.
 const notes = `IDEIAS PRA GRAVAR
@@ -48,5 +54,5 @@ it("bloco de notas bagunçado vira ideias separadas", async () => {
   log("de fora:", JSON.stringify(split!.left));
   const local = splitNotesLocally(notes);
   log(`\nSem IA (reserva): ${local.ideas.length} ideias`);
-  writeFileSync("provas/resultados/notas-reserva.md", ["# Bloco de notas colado (Groq)", "", "```", ...out, "```", ""].join("\n"));
+  writeFileSync(`provas/resultados/notas-${only === "gemini" ? "principal" : "reserva"}.md`, [`# Bloco de notas colado (${who})`, "", "```", ...out, "```", ""].join("\n"));
 }, 120_000);
