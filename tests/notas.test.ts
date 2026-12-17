@@ -24,6 +24,18 @@ describe("uma ideia a partir das linhas", () => {
     expect(ideaFromLines(["gato derrubando tudo da mesa enquanto eu gravo"], "Gato na mesa")?.title).toBe("Gato na mesa");
     expect(ideaFromLines(["gato derrubando tudo da mesa enquanto eu gravo"])?.title).toBe("gato derrubando tudo da mesa");
   });
+  it("título da IA cortado no meio da frase: a linha curta entra inteira", () => {
+    expect(ideaFromLines(["mae ligando 3x pra saber se eu comi"], "mae ligando 3x pra saber se")?.title).toBe("mae ligando 3x pra saber se eu comi");
+    expect(ideaFromLines(['quando a amiga fala "é rapidinho" e são 3 horas'], "quando a amiga fala e")?.title).toBe('quando a amiga fala "é rapidinho" e são 3 horas');
+  });
+  it("título da IA cortado numa linha longa: tira a palavra solta do fim", () => {
+    const long = "pov vc chega na academia e so tem aparelho ocupado e fica rodando com a garrafinha";
+    expect(ideaFromLines([long], "pov vc chega na academia e")?.title).toBe("pov vc chega na academia");
+  });
+  it("título da IA que já faz sentido fica como veio", () => {
+    expect(ideaFromLines(["vó aprendendo a mandar audio", "ela grava 2 min de silencio"], "vó aprendendo a mandar audio")?.title).toBe("vó aprendendo a mandar audio");
+    expect(ideaFromLines(["mae ligando 3x pra saber se eu comi"], "Mãe preocupada com a comida")?.title).toBe("Mãe preocupada com a comida");
+  });
   it("linha vazia de sentido não vira ideia", () => {
     expect(ideaFromLines(["ok"])).toBeNull();
   });
